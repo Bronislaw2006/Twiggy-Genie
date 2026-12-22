@@ -11,5 +11,16 @@ from app.models.mcp_token import MCPToken
 from app.models.address import Address
 from app.models.restaurant import Restaurant
 from app.models.dish import Dish
+from app.models.cart import Cart
+from app.models.cart_item import CartItem
 
-__all__ = ["User", "WebAccount", "MCPToken", "Address", "Restaurant", "Dish"]
+__all__ = [
+    "User",
+    "WebAccount",
+    "MCPToken",
+    "Address",
+    "Restaurant",
+    "Dish",
+    "Cart",
+    "CartItem",
+]

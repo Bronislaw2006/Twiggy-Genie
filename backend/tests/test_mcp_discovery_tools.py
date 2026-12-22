@@ -502,7 +502,12 @@ class TestMCPToolEndpoints:
             list_resp = _call(client, USER_VEG, "tools/list", {}, 2)
             assert list_resp.status_code == 200
             tools_by_name = {t["name"]: t for t in list_resp.json()["result"]["tools"]}
-            assert set(tools_by_name) == {"search_restaurants", "get_menu"}
+            assert set(tools_by_name) == {
+                "search_restaurants",
+                "get_menu",
+                "add_to_cart",
+                "view_cart",
+            }
 
             # Verify generated MCP input schemas expose numeric Decimal types
             # and clear parameter descriptions.

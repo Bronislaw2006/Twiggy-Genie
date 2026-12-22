@@ -57,6 +57,8 @@ class TestRegistration:
             "addresses",
             "restaurants",
             "dishes",
+            "carts",
+            "cart_items",
         }
         assert expected == set(Base.metadata.tables.keys())
 

@@ -1,10 +1,12 @@
-"""MCP tool registrations for M3 Phase 2, Part 1.
+"""MCP tool registrations for Twiggy Genie.
 
-Registers ONLY:
+Registers the four current tools:
 1. ``search_restaurants``
 2. ``get_menu``
+3. ``add_to_cart``
+4. ``view_cart``
 
-Both tools resolve the authenticated user exclusively via
+All tools resolve the authenticated user exclusively via
 ``get_authenticated_user_id()`` and preserve ``Decimal`` precision for prices
 and ratings through both the service layer and JSON serialization.
 """
@@ -23,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import _SessionLocal
 from app.mcp.auth import get_authenticated_user_id
+from app.services import cart as cart_service
 from app.services import restaurant_menu as service
 
 logger = logging.getLogger(__name__)
@@ -33,12 +36,12 @@ def _serialize_payload(model: Any) -> dict[str, Any]:
     return model.model_dump(mode="json")
 
 
-def register_discovery_tools(
+def register_mcp_tools(
     server: FastMCP,
     *,
     session_factory: Callable[[], Session] = _SessionLocal,
 ) -> None:
-    """Register ``search_restaurants`` and ``get_menu`` on ``server``."""
+    """Register all four current MCP tools on ``server``."""
 
     @server.tool()
     async def search_restaurants(
@@ -183,4 +186,68 @@ def register_discovery_tools(
         except Exception as exc:
             logger.warning("get_menu failed (%s)", type(exc).__name__)
             raise RuntimeError("Menu lookup is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def add_to_cart(
+        dish_id: Annotated[
+            str,
+            Field(description="Official dish ID to add to the cart (e.g. 'D0001')."),
+        ],
+        quantity: Annotated[
+            int,
+            Field(
+                description=(
+                    f"Positive integer quantity to add "
+                    f"({cart_service.MIN_ITEM_QUANTITY} to "
+                    f"{cart_service.MAX_ITEM_QUANTITY}, default 1)."
+                )
+            ),
+        ] = 1,
+        replace_cart: Annotated[
+            bool,
+            Field(
+                description=(
+                    "When false (default), adding a dish from a different "
+                    "restaurant is rejected. When true, clears the existing "
+                    "cart and switches to the new dish's restaurant atomically."
+                )
+            ),
+        ] = False,
+    ) -> dict[str, Any]:
+        """Add an eligible dish to the authenticated user's cart."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: cart_service.add_to_cart(
+                    user_id=user_id,
+                    dish_id=dish_id,
+                    quantity=quantity,
+                    replace_cart=replace_cart,
+                    session_factory=session_factory,
+                )
+            )
+        except (cart_service.CartError, service.DiscoveryError) as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("add_to_cart failed (%s)", type(exc).__name__)
+            raise RuntimeError("Cart update is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def view_cart() -> dict[str, Any]:
+        """View the authenticated user's current cart with live eligibility checks."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: cart_service.view_cart(
+                    user_id=user_id,
+                    session_factory=session_factory,
+                )
+            )
+        except (cart_service.CartError, service.DiscoveryError) as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("view_cart failed (%s)", type(exc).__name__)
+            raise RuntimeError("Cart lookup is temporarily unavailable.") from None
         return _serialize_payload(result)

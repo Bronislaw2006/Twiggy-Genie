@@ -1,11 +1,11 @@
-"""Streamable HTTP MCP server configuration for Twiggy Genie.
+"""Streamable HTTP MCP server and tool registration for Twiggy Genie.
 
 Creates the official MCP Python SDK ``FastMCP`` server configured with:
 - Bearer token authentication via ``MCPTokenVerifier`` and ``AuthSettings``.
 - Streamable HTTP transport served at ``/mcp``.
 - DNS-rebinding protection enabled with configured allowed hosts/origins.
-- The two M3 Phase 2, Part 1 discovery tools registered:
-  ``search_restaurants`` and ``get_menu``.
+- The four current tools registered: ``search_restaurants``, ``get_menu``,
+  ``add_to_cart``, and ``view_cart``.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from starlette.applications import Starlette
 from app.core.config import settings
 from app.db.session import _SessionLocal
 from app.mcp.auth import MCP_REQUIRED_SCOPE, MCPTokenVerifier
-from app.mcp.tools import register_discovery_tools
+from app.mcp.tools import register_mcp_tools
 
 
 def validate_mcp_public_url(raw_url: str) -> str:
@@ -123,7 +123,7 @@ def create_mcp_server(
         json_response=json_response,
         transport_security=transport_security,
     )
-    register_discovery_tools(server, session_factory=session_factory)
+    register_mcp_tools(server, session_factory=session_factory)
     return server
 
 
