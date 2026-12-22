@@ -1,0 +1,2042 @@
+[
+  {
+    "id": "392456de-3eb1-4b90-8668-5257bdd640fb",
+    "name": "North Indian Kitchen 001",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block A, Sector 1, Mumbai",
+    "latitude": "19.066090",
+    "longitude": "72.862426",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "3.78",
+    "total_ratings": 101,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ad3c2d6d-1a3d-4fa7-bc89-60a923b8c1e9",
+    "name": "South Indian Kitchen 002",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block B, Sector 2, Mumbai",
+    "latitude": "19.066090",
+    "longitude": "72.872426",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "07a0ca6e-0822-48f3-ac03-1199972a8469",
+    "name": "Street Food Kitchen 003",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block C, Sector 3, Mumbai",
+    "latitude": "19.066090",
+    "longitude": "72.882426",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.89",
+    "total_ratings": 228,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "815ef6d1-3b8f-4a18-b7f8-a88b17fc695a",
+    "name": "Mughlai Kitchen 004",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block D, Sector 4, Mumbai",
+    "latitude": "19.066090",
+    "longitude": "72.892426",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "b38a088c-a65e-4389-b74d-0fb132e70629",
+    "name": "Gujarati Kitchen 005",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block E, Sector 5, Mumbai",
+    "latitude": "19.076090",
+    "longitude": "72.862426",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.56",
+    "total_ratings": 1199,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "72ff5d2a-386e-4be0-ab65-a6a48b8148f6",
+    "name": "Bengali Kitchen 006",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block F, Sector 6, Mumbai",
+    "latitude": "19.076090",
+    "longitude": "72.872426",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c241330b-01a9-471f-9e8a-774bcf36d58b",
+    "name": "Rajasthani Kitchen 007",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block G, Sector 7, Mumbai",
+    "latitude": "19.076090",
+    "longitude": "72.882426",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "5.00",
+    "total_ratings": 619,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "6c307511-b2b9-437a-a8df-6ec4ce4a2bbd",
+    "name": "Continental Kitchen 008",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block H, Sector 8, Mumbai",
+    "latitude": "19.076090",
+    "longitude": "72.892426",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c37459ee-f50b-4a63-b71e-cd7b27cd8130",
+    "name": "North Indian Kitchen 009",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block I, Sector 9, Mumbai",
+    "latitude": "19.086090",
+    "longitude": "72.862426",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.37",
+    "total_ratings": 619,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "6142ea7d-17be-4111-9a2a-73ed562b0f79",
+    "name": "South Indian Kitchen 010",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block J, Sector 10, Mumbai",
+    "latitude": "19.086090",
+    "longitude": "72.872426",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "43b7a3a6-9a8d-4a03-980d-7b71d8f56413",
+    "name": "Street Food Kitchen 011",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block K, Sector 11, Mumbai",
+    "latitude": "19.086090",
+    "longitude": "72.882426",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "3.74",
+    "total_ratings": 785,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "759cde66-bacf-43d0-8b1f-9163ce9ff57f",
+    "name": "Mughlai Kitchen 012",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Mumbai for Twiggy Genie testing.",
+    "city": "Mumbai",
+    "address": "[TEST] Block L, Sector 12, Mumbai",
+    "latitude": "19.086090",
+    "longitude": "72.892426",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "142c3fe8-60e7-4113-ac1b-8ca1f91e1d4c",
+    "name": "Gujarati Kitchen 013",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block A, Sector 1, Delhi",
+    "latitude": "28.603939",
+    "longitude": "77.194023",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.87",
+    "total_ratings": 305,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a0ee89ae-d453-4d32-8b0d-bb418d5288f1",
+    "name": "Bengali Kitchen 014",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block B, Sector 2, Delhi",
+    "latitude": "28.603939",
+    "longitude": "77.204023",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "0bbb2599-11ce-4dd2-b45e-d1f03139d32c",
+    "name": "Rajasthani Kitchen 015",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block C, Sector 3, Delhi",
+    "latitude": "28.603939",
+    "longitude": "77.214023",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.42",
+    "total_ratings": 1232,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "4a15544d-c5e7-4e8a-ba57-8a8ea9488d99",
+    "name": "Continental Kitchen 016",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block D, Sector 4, Delhi",
+    "latitude": "28.603939",
+    "longitude": "77.224023",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "614ff3d7-19db-4ad0-9dd1-dfb23b982ef8",
+    "name": "North Indian Kitchen 017",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block E, Sector 5, Delhi",
+    "latitude": "28.613939",
+    "longitude": "77.194023",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "3.70",
+    "total_ratings": 1801,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "d58842de-a2bc-472f-b412-b29347294739",
+    "name": "South Indian Kitchen 018",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block F, Sector 6, Delhi",
+    "latitude": "28.613939",
+    "longitude": "77.204023",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ab9099a4-35a2-40ae-9af3-05535ec42e08",
+    "name": "Street Food Kitchen 019",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block G, Sector 7, Delhi",
+    "latitude": "28.613939",
+    "longitude": "77.214023",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.43",
+    "total_ratings": 383,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "aefcfad8-efc8-4849-b3aa-7efe4458a885",
+    "name": "Mughlai Kitchen 020",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block H, Sector 8, Delhi",
+    "latitude": "28.613939",
+    "longitude": "77.224023",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "baa80dd4-88bd-4407-abcf-be01a28defe3",
+    "name": "Gujarati Kitchen 021",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block I, Sector 9, Delhi",
+    "latitude": "28.623939",
+    "longitude": "77.194023",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.68",
+    "total_ratings": 1297,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "6123fdf7-7656-4f72-a9d4-beef3eabedcb",
+    "name": "Bengali Kitchen 022",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block J, Sector 10, Delhi",
+    "latitude": "28.623939",
+    "longitude": "77.204023",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "3838b326-8e94-4239-b02b-61c4a3d70628",
+    "name": "Rajasthani Kitchen 023",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block K, Sector 11, Delhi",
+    "latitude": "28.623939",
+    "longitude": "77.214023",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.19",
+    "total_ratings": 1945,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c4b032cc-d7c5-44a5-9304-317faf42e12f",
+    "name": "Continental Kitchen 024",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Delhi for Twiggy Genie testing.",
+    "city": "Delhi",
+    "address": "[TEST] Block L, Sector 12, Delhi",
+    "latitude": "28.623939",
+    "longitude": "77.224023",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "50c187fc-ce17-4b4e-8837-b8a3d261a7ab",
+    "name": "North Indian Kitchen 025",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block A, Sector 1, Bengaluru",
+    "latitude": "12.961599",
+    "longitude": "77.579566",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "3.64",
+    "total_ratings": 519,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "3602f8ac-10f1-4c81-848a-aa9e66b2bc5b",
+    "name": "South Indian Kitchen 026",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block B, Sector 2, Bengaluru",
+    "latitude": "12.961599",
+    "longitude": "77.589566",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a7cad415-366e-416f-908e-bad7b7c93acf",
+    "name": "Street Food Kitchen 027",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block C, Sector 3, Bengaluru",
+    "latitude": "12.961599",
+    "longitude": "77.599566",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.95",
+    "total_ratings": 1844,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ea1fca65-e27a-484d-a548-21d07fcd9eb1",
+    "name": "Mughlai Kitchen 028",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block D, Sector 4, Bengaluru",
+    "latitude": "12.961599",
+    "longitude": "77.609566",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "beb79919-3f22-4af8-a3be-d01d43cf2fde",
+    "name": "Gujarati Kitchen 029",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block E, Sector 5, Bengaluru",
+    "latitude": "12.971599",
+    "longitude": "77.579566",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.67",
+    "total_ratings": 342,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "bf3c4c06-4343-48bc-89fa-6a688fb5d27b",
+    "name": "Bengali Kitchen 030",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block F, Sector 6, Bengaluru",
+    "latitude": "12.971599",
+    "longitude": "77.589566",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "5cabcc97-663f-4c97-9562-69f0e5d7b875",
+    "name": "Rajasthani Kitchen 031",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block G, Sector 7, Bengaluru",
+    "latitude": "12.971599",
+    "longitude": "77.599566",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.99",
+    "total_ratings": 927,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "2369b584-ff5e-4ff0-bf50-bde4382567b8",
+    "name": "Continental Kitchen 032",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block H, Sector 8, Bengaluru",
+    "latitude": "12.971599",
+    "longitude": "77.609566",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "dc713d96-0c0f-4195-817a-f08a1745d6d8",
+    "name": "North Indian Kitchen 033",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block I, Sector 9, Bengaluru",
+    "latitude": "12.981599",
+    "longitude": "77.579566",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.80",
+    "total_ratings": 1060,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "28f49481-a0a0-4dc4-a720-9bdf1c11f735",
+    "name": "South Indian Kitchen 034",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block J, Sector 10, Bengaluru",
+    "latitude": "12.981599",
+    "longitude": "77.589566",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "988c24c9-61b1-4d22-a280-1c4510435a10",
+    "name": "Street Food Kitchen 035",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block K, Sector 11, Bengaluru",
+    "latitude": "12.981599",
+    "longitude": "77.599566",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.58",
+    "total_ratings": 1271,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "405cacec-8774-49a9-b7d2-1e02ff01cf99",
+    "name": "Mughlai Kitchen 036",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Bengaluru for Twiggy Genie testing.",
+    "city": "Bengaluru",
+    "address": "[TEST] Block L, Sector 12, Bengaluru",
+    "latitude": "12.981599",
+    "longitude": "77.609566",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "b88139b9-ae27-4da7-82f0-6b90f143262f",
+    "name": "Gujarati Kitchen 037",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block A, Sector 1, Hyderabad",
+    "latitude": "17.375044",
+    "longitude": "78.471671",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.91",
+    "total_ratings": 1812,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "8976e334-e281-4efd-ae84-92171d53434b",
+    "name": "Bengali Kitchen 038",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block B, Sector 2, Hyderabad",
+    "latitude": "17.375044",
+    "longitude": "78.481671",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "4b22d308-1c8e-4ee9-9715-bd6fa4161293",
+    "name": "Rajasthani Kitchen 039",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block C, Sector 3, Hyderabad",
+    "latitude": "17.375044",
+    "longitude": "78.491671",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.18",
+    "total_ratings": 1624,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "00d4af59-7427-4ca3-a87d-06ca6f4cc69a",
+    "name": "Continental Kitchen 040",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block D, Sector 4, Hyderabad",
+    "latitude": "17.375044",
+    "longitude": "78.501671",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "e9a1fa6f-81f7-4d1c-adbc-2134c30ff46e",
+    "name": "North Indian Kitchen 041",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block E, Sector 5, Hyderabad",
+    "latitude": "17.385044",
+    "longitude": "78.471671",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.17",
+    "total_ratings": 1075,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "4c66e0a8-a013-4c6e-9eda-4e161b3dbd5c",
+    "name": "South Indian Kitchen 042",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block F, Sector 6, Hyderabad",
+    "latitude": "17.385044",
+    "longitude": "78.481671",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c333e861-5fb8-416c-a720-797d32ebd689",
+    "name": "Street Food Kitchen 043",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block G, Sector 7, Hyderabad",
+    "latitude": "17.385044",
+    "longitude": "78.491671",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.79",
+    "total_ratings": 1297,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c754108f-f418-4f3f-8a14-be62295b4715",
+    "name": "Mughlai Kitchen 044",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block H, Sector 8, Hyderabad",
+    "latitude": "17.385044",
+    "longitude": "78.501671",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "7d154385-52fb-443b-9954-6eb400257ad1",
+    "name": "Gujarati Kitchen 045",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block I, Sector 9, Hyderabad",
+    "latitude": "17.395044",
+    "longitude": "78.471671",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.85",
+    "total_ratings": 1931,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "5cec4eb5-edd9-4831-9ca3-5cfb04fc6d82",
+    "name": "Bengali Kitchen 046",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block J, Sector 10, Hyderabad",
+    "latitude": "17.395044",
+    "longitude": "78.481671",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "913e4de2-e0c5-4cb8-bda9-c2a90ed42f1a",
+    "name": "Rajasthani Kitchen 047",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block K, Sector 11, Hyderabad",
+    "latitude": "17.395044",
+    "longitude": "78.491671",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.28",
+    "total_ratings": 540,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "bb5e4bcf-15ed-4269-9429-6c07f26b4776",
+    "name": "Continental Kitchen 048",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Hyderabad for Twiggy Genie testing.",
+    "city": "Hyderabad",
+    "address": "[TEST] Block L, Sector 12, Hyderabad",
+    "latitude": "17.395044",
+    "longitude": "78.501671",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "885f6e66-c2b6-42c5-ba5d-310011b7e948",
+    "name": "North Indian Kitchen 049",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block A, Sector 1, Chennai",
+    "latitude": "13.072680",
+    "longitude": "80.255721",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.74",
+    "total_ratings": 1721,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a8e56e0c-20de-435d-a031-d750c40db9b4",
+    "name": "South Indian Kitchen 050",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block B, Sector 2, Chennai",
+    "latitude": "13.072680",
+    "longitude": "80.265721",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "8715a103-43da-4043-aa45-c2ab8cbfedb0",
+    "name": "Street Food Kitchen 051",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block C, Sector 3, Chennai",
+    "latitude": "13.072680",
+    "longitude": "80.275721",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.71",
+    "total_ratings": 1989,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "f6e07cc0-6c52-449f-9b49-bd26df57c59a",
+    "name": "Mughlai Kitchen 052",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block D, Sector 4, Chennai",
+    "latitude": "13.072680",
+    "longitude": "80.285721",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "b09b2a5c-badc-432a-8159-0f538a0f4efb",
+    "name": "Gujarati Kitchen 053",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block E, Sector 5, Chennai",
+    "latitude": "13.082680",
+    "longitude": "80.255721",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.04",
+    "total_ratings": 1952,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "66245bfa-4fcc-439a-b683-d2e6337ea2df",
+    "name": "Bengali Kitchen 054",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block F, Sector 6, Chennai",
+    "latitude": "13.082680",
+    "longitude": "80.265721",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "1efa2197-7394-488f-847f-d9b4e64d1bcb",
+    "name": "Rajasthani Kitchen 055",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block G, Sector 7, Chennai",
+    "latitude": "13.082680",
+    "longitude": "80.275721",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.45",
+    "total_ratings": 947,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "568cc69b-1064-405c-b985-c3cf3f76be1d",
+    "name": "Continental Kitchen 056",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block H, Sector 8, Chennai",
+    "latitude": "13.082680",
+    "longitude": "80.285721",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "38602ab6-96a4-42f2-bae8-cc938dcdcd03",
+    "name": "North Indian Kitchen 057",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block I, Sector 9, Chennai",
+    "latitude": "13.092680",
+    "longitude": "80.255721",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "3.55",
+    "total_ratings": 1254,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a18ff6b6-b535-406e-922c-9a5601d74256",
+    "name": "South Indian Kitchen 058",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block J, Sector 10, Chennai",
+    "latitude": "13.092680",
+    "longitude": "80.265721",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "dc1110c1-080a-4dfb-a7c9-9b26114125c6",
+    "name": "Street Food Kitchen 059",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block K, Sector 11, Chennai",
+    "latitude": "13.092680",
+    "longitude": "80.275721",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "3.65",
+    "total_ratings": 518,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "3ceddf2d-839f-4c50-9223-b5135496f63c",
+    "name": "Mughlai Kitchen 060",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Chennai for Twiggy Genie testing.",
+    "city": "Chennai",
+    "address": "[TEST] Block L, Sector 12, Chennai",
+    "latitude": "13.092680",
+    "longitude": "80.285721",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "21df306f-8a0b-4c33-b6d8-393a7c441fe7",
+    "name": "Gujarati Kitchen 061",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block A, Sector 1, Kolkata",
+    "latitude": "22.562646",
+    "longitude": "88.348895",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.21",
+    "total_ratings": 1420,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "922fe15a-e1e3-4b63-af7d-dc76b92da22b",
+    "name": "Bengali Kitchen 062",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block B, Sector 2, Kolkata",
+    "latitude": "22.562646",
+    "longitude": "88.358895",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ceb81f9d-7914-4120-88dc-d19f3e351128",
+    "name": "Rajasthani Kitchen 063",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block C, Sector 3, Kolkata",
+    "latitude": "22.562646",
+    "longitude": "88.368895",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.97",
+    "total_ratings": 1018,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "18d0752b-1825-4c54-b0be-b45f683514f2",
+    "name": "Continental Kitchen 064",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block D, Sector 4, Kolkata",
+    "latitude": "22.562646",
+    "longitude": "88.378895",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "dd2467ac-778e-4db3-a93d-ffbc6c6fa611",
+    "name": "North Indian Kitchen 065",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block E, Sector 5, Kolkata",
+    "latitude": "22.572646",
+    "longitude": "88.348895",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.60",
+    "total_ratings": 775,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a748dbcf-ac61-4e63-8dde-29a6baa4b71a",
+    "name": "South Indian Kitchen 066",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block F, Sector 6, Kolkata",
+    "latitude": "22.572646",
+    "longitude": "88.358895",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ccf3a171-56dc-4907-ba6c-34ab6712303a",
+    "name": "Street Food Kitchen 067",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block G, Sector 7, Kolkata",
+    "latitude": "22.572646",
+    "longitude": "88.368895",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "3.75",
+    "total_ratings": 174,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "310c0c00-3fa7-4104-9bf9-0e27dc96925e",
+    "name": "Mughlai Kitchen 068",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block H, Sector 8, Kolkata",
+    "latitude": "22.572646",
+    "longitude": "88.378895",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "2ef91276-6c00-4f61-a3e2-fcb472d8567d",
+    "name": "Gujarati Kitchen 069",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block I, Sector 9, Kolkata",
+    "latitude": "22.582646",
+    "longitude": "88.348895",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.98",
+    "total_ratings": 1148,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "dfde4fbf-3ff3-40bf-b66e-cb15474ebc19",
+    "name": "Bengali Kitchen 070",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block J, Sector 10, Kolkata",
+    "latitude": "22.582646",
+    "longitude": "88.358895",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "8ce21ea3-db20-456e-9c81-5fe7ceda8bbb",
+    "name": "Rajasthani Kitchen 071",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block K, Sector 11, Kolkata",
+    "latitude": "22.582646",
+    "longitude": "88.368895",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "3.69",
+    "total_ratings": 957,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ffd0f9d5-a6f2-47b8-8cf3-5b5819108be5",
+    "name": "Continental Kitchen 072",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Kolkata for Twiggy Genie testing.",
+    "city": "Kolkata",
+    "address": "[TEST] Block L, Sector 12, Kolkata",
+    "latitude": "22.582646",
+    "longitude": "88.378895",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ed2662e9-17e0-41b7-b810-238303c72ba8",
+    "name": "North Indian Kitchen 073",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block A, Sector 1, Pune",
+    "latitude": "18.510430",
+    "longitude": "73.841744",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.88",
+    "total_ratings": 1762,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "2a935d62-3c83-4dc0-9944-1fa5c0e9ab30",
+    "name": "South Indian Kitchen 074",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block B, Sector 2, Pune",
+    "latitude": "18.510430",
+    "longitude": "73.851744",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "66aa9385-dd59-4a71-b6b8-24817b3a4e3e",
+    "name": "Street Food Kitchen 075",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block C, Sector 3, Pune",
+    "latitude": "18.510430",
+    "longitude": "73.861744",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.54",
+    "total_ratings": 1044,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "610461e3-2a25-4888-8f02-bad0e7067ef4",
+    "name": "Mughlai Kitchen 076",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block D, Sector 4, Pune",
+    "latitude": "18.510430",
+    "longitude": "73.871744",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c8fe3ccd-c8b8-49c6-ad30-49cf43e458fc",
+    "name": "Gujarati Kitchen 077",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block E, Sector 5, Pune",
+    "latitude": "18.520430",
+    "longitude": "73.841744",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.50",
+    "total_ratings": 849,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "b253d218-6c4a-47ea-8906-17f2747b6dba",
+    "name": "Bengali Kitchen 078",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block F, Sector 6, Pune",
+    "latitude": "18.520430",
+    "longitude": "73.851744",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "309d258c-27a0-43d7-bc96-7f79b7e99aca",
+    "name": "Rajasthani Kitchen 079",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block G, Sector 7, Pune",
+    "latitude": "18.520430",
+    "longitude": "73.861744",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.92",
+    "total_ratings": 1405,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "0ef8c2d6-f7fd-4646-b7bb-3eec4bf50b52",
+    "name": "Continental Kitchen 080",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block H, Sector 8, Pune",
+    "latitude": "18.520430",
+    "longitude": "73.871744",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "504867ba-bf7b-439b-8f9a-ea4b8acd4e10",
+    "name": "North Indian Kitchen 081",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block I, Sector 9, Pune",
+    "latitude": "18.530430",
+    "longitude": "73.841744",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.98",
+    "total_ratings": 1556,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "7a0ecfea-958c-49ba-8cd6-20c20ea2622b",
+    "name": "South Indian Kitchen 082",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block J, Sector 10, Pune",
+    "latitude": "18.530430",
+    "longitude": "73.851744",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "0e8fa8e0-284d-42e5-87f7-e1fbda4bd9ca",
+    "name": "Street Food Kitchen 083",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block K, Sector 11, Pune",
+    "latitude": "18.530430",
+    "longitude": "73.861744",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.78",
+    "total_ratings": 1932,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "d9f195d0-1482-4f53-8201-0c62f5f59b22",
+    "name": "Mughlai Kitchen 084",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Pune for Twiggy Genie testing.",
+    "city": "Pune",
+    "address": "[TEST] Block L, Sector 12, Pune",
+    "latitude": "18.530430",
+    "longitude": "73.871744",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "dca02eec-acda-4acc-9165-e21098543881",
+    "name": "Gujarati Kitchen 085",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block A, Sector 1, Ahmedabad",
+    "latitude": "23.012505",
+    "longitude": "72.556362",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.97",
+    "total_ratings": 190,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "f10c718b-1eb0-438a-a75d-d5af3c365296",
+    "name": "Bengali Kitchen 086",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block B, Sector 2, Ahmedabad",
+    "latitude": "23.012505",
+    "longitude": "72.566362",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "9e8fc965-0a2c-427e-9832-685694340a03",
+    "name": "Rajasthani Kitchen 087",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block C, Sector 3, Ahmedabad",
+    "latitude": "23.012505",
+    "longitude": "72.576362",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.95",
+    "total_ratings": 554,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "956b8c0c-a849-4b92-ab52-52e314fcdd54",
+    "name": "Continental Kitchen 088",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block D, Sector 4, Ahmedabad",
+    "latitude": "23.012505",
+    "longitude": "72.586362",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "344a54b8-42c1-4a62-af48-e8d550fd9d3f",
+    "name": "North Indian Kitchen 089",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block E, Sector 5, Ahmedabad",
+    "latitude": "23.022505",
+    "longitude": "72.556362",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.94",
+    "total_ratings": 1120,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "3d1a85dd-506e-4a9a-b758-588dab73295b",
+    "name": "South Indian Kitchen 090",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block F, Sector 6, Ahmedabad",
+    "latitude": "23.022505",
+    "longitude": "72.566362",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "4ccc9bc2-a53f-4a28-abf3-e3fc21813d25",
+    "name": "Street Food Kitchen 091",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block G, Sector 7, Ahmedabad",
+    "latitude": "23.022505",
+    "longitude": "72.576362",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.17",
+    "total_ratings": 860,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "c07a30f2-edd4-453b-90f0-fd0a750cab75",
+    "name": "Mughlai Kitchen 092",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block H, Sector 8, Ahmedabad",
+    "latitude": "23.022505",
+    "longitude": "72.586362",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "902059e4-ff9a-45c2-9f04-4aed75523327",
+    "name": "Gujarati Kitchen 093",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block I, Sector 9, Ahmedabad",
+    "latitude": "23.032505",
+    "longitude": "72.556362",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.68",
+    "total_ratings": 69,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "89a2688b-12c1-46e0-9998-5f15ff002d4d",
+    "name": "Bengali Kitchen 094",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block J, Sector 10, Ahmedabad",
+    "latitude": "23.032505",
+    "longitude": "72.566362",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "5958a499-eeea-463e-a1e8-ac6843e42caf",
+    "name": "Rajasthani Kitchen 095",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block K, Sector 11, Ahmedabad",
+    "latitude": "23.032505",
+    "longitude": "72.576362",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.04",
+    "total_ratings": 1086,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "3e896c64-e117-4ac3-919c-4ea3e1805081",
+    "name": "Continental Kitchen 096",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Ahmedabad for Twiggy Genie testing.",
+    "city": "Ahmedabad",
+    "address": "[TEST] Block L, Sector 12, Ahmedabad",
+    "latitude": "23.032505",
+    "longitude": "72.586362",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "8b10550c-d570-4f32-b02c-dd20286218b8",
+    "name": "North Indian Kitchen 097",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block A, Sector 1, Jaipur",
+    "latitude": "26.902434",
+    "longitude": "75.772270",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.44",
+    "total_ratings": 633,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "fbddcf7c-9c96-49ec-8d71-c366b41b3143",
+    "name": "South Indian Kitchen 098",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block B, Sector 2, Jaipur",
+    "latitude": "26.902434",
+    "longitude": "75.782270",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "4ca415ea-8dfa-4a56-912d-bc9aaaf91531",
+    "name": "Street Food Kitchen 099",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block C, Sector 3, Jaipur",
+    "latitude": "26.902434",
+    "longitude": "75.792270",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.85",
+    "total_ratings": 66,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "f05db76e-1a84-451a-a9d3-d7c7ee87905e",
+    "name": "Mughlai Kitchen 100",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block D, Sector 4, Jaipur",
+    "latitude": "26.902434",
+    "longitude": "75.802270",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "be0f051b-1b66-45a9-a3c4-36571d8cbbac",
+    "name": "Gujarati Kitchen 101",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block E, Sector 5, Jaipur",
+    "latitude": "26.912434",
+    "longitude": "75.772270",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "3.84",
+    "total_ratings": 591,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "48212ddb-45b8-4cd9-a7cb-6f2a8da01097",
+    "name": "Bengali Kitchen 102",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block F, Sector 6, Jaipur",
+    "latitude": "26.912434",
+    "longitude": "75.782270",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a25d6b29-afff-4fd2-b41e-f40b57c700aa",
+    "name": "Rajasthani Kitchen 103",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block G, Sector 7, Jaipur",
+    "latitude": "26.912434",
+    "longitude": "75.792270",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "4.03",
+    "total_ratings": 1519,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "7d106c60-8162-4cf1-8394-72e6da587e8a",
+    "name": "Continental Kitchen 104",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block H, Sector 8, Jaipur",
+    "latitude": "26.912434",
+    "longitude": "75.802270",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "17a0df49-0d01-480f-989a-40c0e87d1c78",
+    "name": "North Indian Kitchen 105",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block I, Sector 9, Jaipur",
+    "latitude": "26.922434",
+    "longitude": "75.772270",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "4.14",
+    "total_ratings": 1904,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "46d483f3-d450-481c-ac6f-7633a2607723",
+    "name": "South Indian Kitchen 106",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block J, Sector 10, Jaipur",
+    "latitude": "26.922434",
+    "longitude": "75.782270",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "a319dcb4-217d-45a0-8568-11cd5563f616",
+    "name": "Street Food Kitchen 107",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block K, Sector 11, Jaipur",
+    "latitude": "26.922434",
+    "longitude": "75.792270",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "3.61",
+    "total_ratings": 57,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "bdc14f1f-295d-4fbf-830f-801dfad409e2",
+    "name": "Mughlai Kitchen 108",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Jaipur for Twiggy Genie testing.",
+    "city": "Jaipur",
+    "address": "[TEST] Block L, Sector 12, Jaipur",
+    "latitude": "26.922434",
+    "longitude": "75.802270",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "0279b6a6-8f97-47b0-ad7c-e3c9b4a69f3c",
+    "name": "Gujarati Kitchen 109",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block A, Sector 1, Surat",
+    "latitude": "21.160240",
+    "longitude": "72.816062",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.63",
+    "total_ratings": 1179,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "e21342b0-f1ee-4ba3-9343-2e611ca3c448",
+    "name": "Bengali Kitchen 110",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block B, Sector 2, Surat",
+    "latitude": "21.160240",
+    "longitude": "72.826062",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "951f58d0-5e84-4058-95a8-04eb093923de",
+    "name": "Rajasthani Kitchen 111",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block C, Sector 3, Surat",
+    "latitude": "21.160240",
+    "longitude": "72.836062",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "3.88",
+    "total_ratings": 1167,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "20a04502-6e06-4097-a5e9-79778d7248e2",
+    "name": "Continental Kitchen 112",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block D, Sector 4, Surat",
+    "latitude": "21.160240",
+    "longitude": "72.846062",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "cbceabde-eede-4b07-a623-a6895d59cd2a",
+    "name": "North Indian Kitchen 113",
+    "description": "[TEST DATA] A synthetic North Indian restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block E, Sector 5, Surat",
+    "latitude": "21.170240",
+    "longitude": "72.816062",
+    "cuisines": [
+      "North Indian"
+    ],
+    "rating": "3.60",
+    "total_ratings": 681,
+    "average_preparation_time_minutes": 32,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "e61fecc0-0a36-4ce7-9c57-0131f8e1daa7",
+    "name": "South Indian Kitchen 114",
+    "description": "[TEST DATA] A synthetic South Indian restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block F, Sector 6, Surat",
+    "latitude": "21.170240",
+    "longitude": "72.826062",
+    "cuisines": [
+      "South Indian"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 25,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "1a50aec3-aabc-45fa-bfe1-2e47ae9bec36",
+    "name": "Street Food Kitchen 115",
+    "description": "[TEST DATA] A synthetic Street Food restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block G, Sector 7, Surat",
+    "latitude": "21.170240",
+    "longitude": "72.836062",
+    "cuisines": [
+      "Street Food"
+    ],
+    "rating": "4.41",
+    "total_ratings": 480,
+    "average_preparation_time_minutes": 12,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "e256a6dc-8f54-46b7-87b5-b2bc5a8aaeca",
+    "name": "Mughlai Kitchen 116",
+    "description": "[TEST DATA] A synthetic Mughlai restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block H, Sector 8, Surat",
+    "latitude": "21.170240",
+    "longitude": "72.846062",
+    "cuisines": [
+      "Mughlai"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 45,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ee0caeb5-ecfe-4b99-a790-cebdbfddc3d9",
+    "name": "Gujarati Kitchen 117",
+    "description": "[TEST DATA] A synthetic Gujarati restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block I, Sector 9, Surat",
+    "latitude": "21.180240",
+    "longitude": "72.816062",
+    "cuisines": [
+      "Gujarati"
+    ],
+    "rating": "4.54",
+    "total_ratings": 1321,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "f9e8a369-2999-4735-9d56-cc943c9ad14c",
+    "name": "Bengali Kitchen 118",
+    "description": "[TEST DATA] A synthetic Bengali restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block J, Sector 10, Surat",
+    "latitude": "21.180240",
+    "longitude": "72.826062",
+    "cuisines": [
+      "Bengali"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 35,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "bc8f7d29-2dea-4493-8658-663a698c206f",
+    "name": "Rajasthani Kitchen 119",
+    "description": "[TEST DATA] A synthetic Rajasthani restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block K, Sector 11, Surat",
+    "latitude": "21.180240",
+    "longitude": "72.836062",
+    "cuisines": [
+      "Rajasthani"
+    ],
+    "rating": "3.95",
+    "total_ratings": 1855,
+    "average_preparation_time_minutes": 40,
+    "is_open": true,
+    "is_active": true
+  },
+  {
+    "id": "ee49f329-c84a-4b28-950a-1b46ecab3301",
+    "name": "Continental Kitchen 120",
+    "description": "[TEST DATA] A synthetic Continental restaurant in Surat for Twiggy Genie testing.",
+    "city": "Surat",
+    "address": "[TEST] Block L, Sector 12, Surat",
+    "latitude": "21.180240",
+    "longitude": "72.846062",
+    "cuisines": [
+      "Continental"
+    ],
+    "rating": null,
+    "total_ratings": 0,
+    "average_preparation_time_minutes": 27,
+    "is_open": true,
+    "is_active": true
+  }
+]
