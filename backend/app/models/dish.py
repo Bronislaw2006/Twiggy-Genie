@@ -12,9 +12,8 @@ from sqlalchemy import (
     Numeric,
     String,
     func,
-    text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -24,60 +23,64 @@ if TYPE_CHECKING:
 
 
 class Dish(Base):
-    """A menu item offered by a Restaurant.
+    """A menu item offered by a Restaurant (official dataset schema).
 
-    ingredients, allergens and dietary_tags are PostgreSQL text arrays.
-    price uses NUMERIC(10, 2) for exact decimal arithmetic — never Float.
+    Uses the official string primary key (e.g. ``D0001``) and string foreign
+    key ``restaurant_id`` (e.g. ``R001``) verbatim for automated evaluation.
+    ``price`` uses NUMERIC(10, 2) for exact decimal arithmetic — never Float.
+    ``spice_level`` allows 0–5 (matching the official dataset, which includes 0).
     """
 
     __tablename__ = "dishes"
     __table_args__ = (
         CheckConstraint(
+            "veg_type IN ('veg', 'egg', 'nonveg')",
+            name="ck_dishes_veg_type_valid",
+        ),
+        CheckConstraint(
+            "NOT jain_friendly OR veg_type = 'veg'",
+            name="ck_dishes_jain_requires_veg",
+        ),
+        CheckConstraint(
+            "spice_level >= 0 AND spice_level <= 5",
+            name="ck_dishes_spice_level_range",
+        ),
+        CheckConstraint(
             "price > 0",
             name="ck_dishes_price_positive",
         ),
         CheckConstraint(
-            "preparation_time_minutes > 0",
-            name="ck_dishes_prep_time_positive",
+            "prep_minutes > 0",
+            name="ck_dishes_prep_minutes_positive",
         ),
-        # Fetch all dishes for a restaurant (menu page, cart validation).
+        CheckConstraint(
+            "rating IS NULL OR (rating >= 0 AND rating <= 5)",
+            name="ck_dishes_rating_range",
+        ),
         Index("ix_dishes_restaurant_id", "restaurant_id"),
-        # Filter to available dishes only within a restaurant query.
-        Index("ix_dishes_restaurant_id_is_available", "restaurant_id", "is_available"),
+        Index("ix_dishes_restaurant_id_veg_type", "restaurant_id", "veg_type"),
+        Index("ix_dishes_jain_friendly", "jain_friendly"),
     )
 
-    id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False),
-        primary_key=True,
-        server_default=func.gen_random_uuid(),
-    )
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
     restaurant_id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False),
+        String(16),
         ForeignKey("restaurants.id", ondelete="CASCADE"),
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(String(1024), nullable=False, server_default=text("''"))
-    # Exact decimal; 10 digits total, 2 after the decimal point (e.g. 999.99).
+    veg_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    jain_friendly: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    spice_level: Mapped[int] = mapped_column(Integer, nullable=False)
+    allergens: Mapped[list[str]] = mapped_column(
+        ARRAY(String), nullable=False, server_default="{}"
+    )
+    # Exact decimal rupees; 10 digits total, 2 after decimal point.
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    # Flat list of ingredient labels, e.g. ['tomato', 'onion', 'cheese'].
-    ingredients: Mapped[list] = mapped_column(
-        ARRAY(String), nullable=False, server_default="{}"
-    )
-    # Allergen labels for this specific dish, e.g. ['gluten', 'dairy'].
-    allergens: Mapped[list] = mapped_column(
-        ARRAY(String), nullable=False, server_default="{}"
-    )
-    # Dietary classification tags, e.g. ['veg'], ['jain'], ['nonveg'].
-    dietary_tags: Mapped[list] = mapped_column(
-        ARRAY(String), nullable=False, server_default="{}"
-    )
-    preparation_time_minutes: Mapped[int] = mapped_column(
-        Integer, nullable=False
-    )
-    is_available: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="true"
-    )
+    prep_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    rating: Mapped[Decimal | None] = mapped_column(Numeric(3, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

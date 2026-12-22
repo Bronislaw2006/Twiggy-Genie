@@ -1,7 +1,13 @@
 """
-generate_seed_data.py
-=====================
-Produces data/seed/restaurants.json and data/seed/dishes.json.
+generate_seed_data.py  [LEGACY / ARCHIVED — NOT PART OF OFFICIAL SEEDING]
+=========================================================================
+DEPRECATION NOTICE:
+This script generated the earlier synthetic UUID-based test dataset under
+data/seed/. It is NOT part of the official Twiggy Genie seeding workflow and
+must NOT be used to overwrite data/official/*.json.
+
+The official competition dataset lives in data/official/ and is validated by
+data/scripts/seed_validator.py and loaded by data/scripts/seed_db.py.
 
 DISCLAIMERS (must be preserved):
 1. This is SYNTHETIC TEST DATA. All restaurant names, addresses, and
@@ -36,12 +42,32 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
+# Legacy generator is detached from data/scripts/seed_validator.py, which now
+# validates ONLY the official competition dataset in data/official/.
+def _legacy_notice() -> None:
+    sys.exit(
+        "ARCHIVED: generate_seed_data.py produced the legacy synthetic dataset "
+        "in data/seed/ and is no longer part of the official seeding workflow.\n"
+        "Use data/official/*.json with data/scripts/seed_db.py instead."
+    )
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SEED_DIR = REPO_ROOT / "data" / "seed"
+OFFICIAL_DATA_DIR = REPO_ROOT / "data" / "official"
+
+
+def _ensure_not_official_dir(target_dir: Path) -> None:
+    """Refuse to write synthetic output inside data/official/."""
+    resolved = target_dir.resolve()
+    official_resolved = OFFICIAL_DATA_DIR.resolve()
+    if resolved == official_resolved or official_resolved in resolved.parents:
+        raise RuntimeError(
+            "Refusing to write synthetic data into data/official/."
+        )
 
 # ---------------------------------------------------------------------------
 # Deterministic RNG
@@ -60,27 +86,7 @@ def _uuid4() -> str:
 # ---------------------------------------------------------------------------
 # Geography
 # ---------------------------------------------------------------------------
-
-CITIES: list[str] = [
-    "Mumbai", "Delhi", "Bengaluru", "Hyderabad", "Chennai",
-    "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Surat",
-]
-
-# Approximate city-centre coordinates (lat, lon).
-# These are reference points only — restaurant coordinates are derived
-# from these by adding a small synthetic grid offset.
-CITY_CENTRES: dict[str, tuple[float, float]] = {
-    "Mumbai":    (19.076090,  72.877426),
-    "Delhi":     (28.613939,  77.209023),
-    "Bengaluru": (12.971599,  77.594566),
-    "Hyderabad": (17.385044,  78.486671),
-    "Chennai":   (13.082680,  80.270721),
-    "Kolkata":   (22.572646,  88.363895),
-    "Pune":      (18.520430,  73.856744),
-    "Ahmedabad": (23.022505,  72.571362),
-    "Jaipur":    (26.912434,  75.787270),
-    "Surat":     (21.170240,  72.831062),
-}
+# CITIES and CITY_CENTRES are imported from seed_validator.
 
 # 12 restaurants per city on a 3×4 grid with 0.010° step.
 RESTAURANTS_PER_CITY = 12
@@ -142,152 +148,9 @@ CUISINE_STYLES: list[str] = [
 ]
 
 # ---------------------------------------------------------------------------
-# Dietary classification constants
+# Dietary classification & allergen constants
 # ---------------------------------------------------------------------------
-
-ALLOWED_DIETARY_TAGS: set[str] = {"veg", "jain", "eggetarian", "nonveg"}
-
-# The only valid stored tag-set combinations.
-VALID_TAG_SETS: list[frozenset[str]] = [
-    frozenset({"veg"}),
-    frozenset({"veg", "jain"}),
-    frozenset({"eggetarian"}),
-    frozenset({"nonveg"}),
-]
-
-# Ingredients that disqualify a dish from the jain tag.
-# This is a dataset convention, not a universal representation of Jain practice.
-JAIN_EXCLUDED_INGREDIENTS: frozenset[str] = frozenset({
-    "onion", "garlic", "potato", "sweet potato", "carrot",
-    "radish", "beetroot", "turnip", "leek", "shallot",
-    "spring onion", "scallion", "chive", "ginger",
-})
-
-# ---------------------------------------------------------------------------
-# Allergen vocabulary and ingredient mappings
-# ---------------------------------------------------------------------------
-
-ALLERGEN_VOCABULARY: frozenset[str] = frozenset({
-    "gluten",    # wheat, barley, rye and their derivatives
-    "dairy",     # milk, cheese, paneer, ghee, cream, butter, curd
-    "eggs",      # whole egg, egg white, egg yolk
-    "peanuts",   # groundnut; unrefined oil only
-    "tree nuts", # cashew, almond, walnut, pistachio (NOT coconut)
-    "sesame",    # sesame seeds, tahini, sesame oil
-    "soy",       # wheat-free soy sauce, tofu, edamame
-    "mustard",   # mustard seeds, oil, paste
-    "fish",      # finfish, fish sauce
-    "shellfish", # prawn, crab, lobster, shrimp
-    # Oats: NOT classified as gluten here. Oats are naturally gluten-free;
-    # contamination risk is facility-dependent, not intrinsic.
-    # Coconut: NOT classified as tree nut here. Coconut is botanically a
-    # fruit; allergy profiles differ significantly from true tree nuts.
-})
-
-# Every ingredient used in generated dishes must appear in exactly one of
-# INGREDIENT_ALLERGEN_MAP or NO_ALLERGEN_INGREDIENTS. Any ingredient absent
-# from both causes a hard error at generation time.
-
-INGREDIENT_ALLERGEN_MAP: dict[str, frozenset[str]] = {
-    # Dairy
-    "paneer":                        frozenset({"dairy"}),
-    "ghee":                          frozenset({"dairy"}),
-    "butter":                        frozenset({"dairy"}),
-    "milk":                          frozenset({"dairy"}),
-    "curd":                          frozenset({"dairy"}),
-    "cream":                         frozenset({"dairy"}),
-    "khoya":                         frozenset({"dairy"}),
-    "condensed milk":                frozenset({"dairy"}),
-    "yoghurt":                       frozenset({"dairy"}),
-    # Gluten
-    "wheat flour":                   frozenset({"gluten"}),
-    "maida":                         frozenset({"gluten"}),
-    "semolina":                      frozenset({"gluten"}),
-    "suji":                          frozenset({"gluten"}),
-    "bread":                         frozenset({"gluten"}),
-    "naan dough":                    frozenset({"gluten"}),
-    "roti":                          frozenset({"gluten"}),
-    "pav":                           frozenset({"gluten"}),
-    # Eggs
-    "egg":                           frozenset({"eggs"}),
-    "egg white":                     frozenset({"eggs"}),
-    "egg yolk":                      frozenset({"eggs"}),
-    # Peanuts (unrefined oil only)
-    "peanut":                        frozenset({"peanuts"}),
-    "peanut oil (unrefined)":        frozenset({"peanuts"}),
-    # Tree nuts (cashew, almond, walnut, pistachio — NOT coconut)
-    "cashew":                        frozenset({"tree nuts"}),
-    "almond":                        frozenset({"tree nuts"}),
-    "walnut":                        frozenset({"tree nuts"}),
-    "pistachio":                     frozenset({"tree nuts"}),
-    # Sesame
-    "sesame":                        frozenset({"sesame"}),
-    "sesame oil":                    frozenset({"sesame"}),
-    "tahini":                        frozenset({"sesame"}),
-    # Soy — two distinct variants
-    "soy sauce (tamari, wheat-free)": frozenset({"soy"}),
-    "soy sauce (wheat-based)":        frozenset({"soy", "gluten"}),
-    "tofu":                           frozenset({"soy"}),
-    "edamame":                        frozenset({"soy"}),
-    # Mustard
-    "mustard seeds":                 frozenset({"mustard"}),
-    "mustard oil":                   frozenset({"mustard"}),
-    "mustard paste":                 frozenset({"mustard"}),
-    # Fish
-    "fish":                          frozenset({"fish"}),
-    "salmon":                        frozenset({"fish"}),
-    "tuna":                          frozenset({"fish"}),
-    "pomfret":                       frozenset({"fish"}),
-    "rohu":                          frozenset({"fish"}),
-    "hilsa":                         frozenset({"fish"}),
-    "fish sauce":                    frozenset({"fish"}),
-    "mackerel":                      frozenset({"fish"}),
-    # Shellfish
-    "prawn":                         frozenset({"shellfish"}),
-    "shrimp":                        frozenset({"shellfish"}),
-    "crab":                          frozenset({"shellfish"}),
-    "lobster":                       frozenset({"shellfish"}),
-}
-
-NO_ALLERGEN_INGREDIENTS: frozenset[str] = frozenset({
-    # Above-ground vegetables
-    "tomato", "spinach", "capsicum", "bell pepper", "peas",
-    "brinjal", "okra", "cauliflower", "cabbage", "corn",
-    "mushroom", "bitter gourd", "bottle gourd", "ridge gourd",
-    "drumstick", "jackfruit", "raw banana", "lotus root", "surti papdi",
-    # Root vegetables (permitted for non-jain dishes)
-    "onion", "garlic", "potato", "sweet potato", "carrot",
-    "radish", "beetroot", "ginger",
-    # Fruits
-    "mango", "lemon", "lime", "tamarind", "tomato puree",
-    "banana", "pomegranate", "raw mango",
-    # Coconut and coconut derivatives
-    # (not classified as tree nut — see allergen vocabulary docstring)
-    "coconut", "coconut milk", "coconut oil", "desiccated coconut",
-    # Oats (not classified as gluten — see allergen vocabulary docstring)
-    "oats",
-    # Non-gluten grains and legumes
-    "rice", "basmati rice", "poha", "flattened rice",
-    "lentil", "dal", "chickpea", "kidney bean", "black bean",
-    "moong dal", "chana dal", "urad dal", "toor dal", "masoor dal",
-    "rajma",
-    # Allergen-free fats and oils
-    "peanut oil (refined)", "sunflower oil", "vegetable oil",
-    "coconut oil",
-    # Spices, herbs and condiments
-    "cumin", "coriander", "turmeric", "chilli", "garam masala",
-    "black pepper", "cardamom", "cloves", "cinnamon", "bay leaf",
-    "star anise", "fenugreek", "asafoetida", "ajwain",
-    "curry leaves", "mint", "coriander leaves", "dried red chilli",
-    "green chilli", "kashmiri chilli", "rock salt", "salt",
-    "pepper", "tamarind paste", "imli", "jaggery", "sugar",
-    "saffron", "rose water", "kewra water",
-    # Meats (non-allergen in the vocabulary; allergens come from marinades)
-    "chicken", "mutton", "lamb", "goat", "beef", "pork",
-    "chicken mince", "lamb mince",
-    # Dairy-free description components
-    "water", "ice",
-})
+# Imported from seed_validator (shared with seed_db.py).
 
 # ---------------------------------------------------------------------------
 # Dish pools per cuisine style
@@ -1012,19 +875,10 @@ def compute_allergens(ingredients: list[str]) -> list[str]:
 
     Unknown ingredients cause a hard error — there is no silent fallback.
     """
-    result: set[str] = set()
-    for ing in ingredients:
-        if ing in INGREDIENT_ALLERGEN_MAP:
-            result |= INGREDIENT_ALLERGEN_MAP[ing]
-        elif ing in NO_ALLERGEN_INGREDIENTS:
-            pass
-        else:
-            sys.exit(
-                f"ERROR: Ingredient '{ing}' is not in INGREDIENT_ALLERGEN_MAP "
-                f"or NO_ALLERGEN_INGREDIENTS. "
-                f"Add it explicitly before running the generator."
-            )
-    return sorted(result)
+    try:
+        return _compute_allergens(ingredients)
+    except ValidationError as exc:
+        sys.exit(f"ERROR: {exc.errors[0]}")
 
 
 # ---------------------------------------------------------------------------
@@ -1193,343 +1047,13 @@ def generate_restaurants() -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-def _decimal_valid(value: str, max_digits: int, decimal_places: int) -> bool:
-    """Return True if value is a Decimal string with correct precision."""
-    try:
-        d = Decimal(value)
-    except Exception:
-        return False
-    sign, digits, exponent = d.as_tuple()
-    total = len(digits)
-    # exponent is negative for numbers with decimal places
-    scale = -exponent if isinstance(exponent, int) and exponent < 0 else 0
-    integer_part = total - scale
-    return scale <= decimal_places and (integer_part + scale) <= max_digits
-
-
-def validate(
-    restaurants: list[dict[str, Any]],
-    dishes: list[dict[str, Any]],
-) -> None:
-    """Run all pre-insertion validation checks.
-
-    Collects all failures and reports them together before exiting.
-    Does not open any database connection.
-    """
-    errors: list[str] = []
-
-    # ── Dataset-level ──────────────────────────────────────────────────────
-
-    if len(restaurants) != 120:
-        errors.append(f"Restaurant count: expected 120, got {len(restaurants)}")
-    if len(dishes) != 3000:
-        errors.append(f"Dish count: expected 3000, got {len(dishes)}")
-
-    restaurant_ids = {r["id"] for r in restaurants}
-    if len(restaurant_ids) != len(restaurants):
-        errors.append("Duplicate restaurant IDs found")
-
-    dish_ids = {d["id"] for d in dishes}
-    if len(dish_ids) != len(dishes):
-        errors.append("Duplicate dish IDs found")
-
-    dishes_per_restaurant: dict[str, int] = {}
-    for d in dishes:
-        dishes_per_restaurant[d["restaurant_id"]] = (
-            dishes_per_restaurant.get(d["restaurant_id"], 0) + 1
-        )
-    for rid, count in dishes_per_restaurant.items():
-        if count != 25:
-            errors.append(
-                f"Restaurant {rid} has {count} dishes (expected 25)"
-            )
-    for rid in restaurant_ids:
-        if rid not in dishes_per_restaurant:
-            errors.append(f"Restaurant {rid} has no dishes")
-
-    orphan_dish_ids = {
-        d["id"] for d in dishes if d["restaurant_id"] not in restaurant_ids
-    }
-    if orphan_dish_ids:
-        errors.append(
-            f"{len(orphan_dish_ids)} dishes reference non-existent restaurants"
-        )
-
-    # Coordinate pairs must all be unique across the dataset.
-    coord_pairs = [
-        (r["latitude"], r["longitude"])
-        for r in restaurants
-        if r["latitude"] is not None
-    ]
-    if len(coord_pairs) != len(set(coord_pairs)):
-        errors.append("Duplicate coordinate pairs found across restaurants")
-
-    # ── Per-restaurant ─────────────────────────────────────────────────────
-
-    for r in restaurants:
-        rid = r.get("id", "<missing>")
-        prefix = f"Restaurant {rid}"
-
-        # UUID
-        try:
-            uuid.UUID(str(r["id"]), version=4)
-        except (ValueError, AttributeError):
-            errors.append(f"{prefix}: invalid UUID4")
-
-        # Strings
-        for field, max_len in [("name", 255), ("description", 1024),
-                                ("city", 128), ("address", 512)]:
-            val = r.get(field, "")
-            if not val:
-                errors.append(f"{prefix}: {field} is empty")
-            elif len(val) > max_len:
-                errors.append(
-                    f"{prefix}: {field} length {len(val)} exceeds {max_len}"
-                )
-
-        if r.get("city") not in CITIES:
-            errors.append(f"{prefix}: city '{r.get('city')}' not in CITIES list")
-
-        # Coordinates
-        lat = r.get("latitude")
-        lon = r.get("longitude")
-        if (lat is None) != (lon is None):
-            errors.append(f"{prefix}: coordinates must both be null or both present")
-        if lat is not None:
-            try:
-                lat_d = Decimal(str(lat))
-                if not (-90 <= lat_d <= 90):
-                    errors.append(f"{prefix}: latitude {lat} out of range [-90, 90]")
-                if not _decimal_valid(str(lat), 9, 6):
-                    errors.append(f"{prefix}: latitude precision exceeds Numeric(9,6)")
-            except Exception:
-                errors.append(f"{prefix}: latitude '{lat}' is not a valid decimal")
-        if lon is not None:
-            try:
-                lon_d = Decimal(str(lon))
-                if not (-180 <= lon_d <= 180):
-                    errors.append(f"{prefix}: longitude {lon} out of range [-180, 180]")
-                if not _decimal_valid(str(lon), 9, 6):
-                    errors.append(f"{prefix}: longitude precision exceeds Numeric(9,6)")
-            except Exception:
-                errors.append(f"{prefix}: longitude '{lon}' is not a valid decimal")
-
-        # No restaurant may sit exactly on its city-centre reference.
-        city = r.get("city")
-        if lat is not None and lon is not None and city in CITY_CENTRES:
-            centre_lat_str = f"{Decimal(str(CITY_CENTRES[city][0])).quantize(Decimal('0.000001'))}"
-            centre_lon_str = f"{Decimal(str(CITY_CENTRES[city][1])).quantize(Decimal('0.000001'))}"
-            if str(lat) == centre_lat_str and str(lon) == centre_lon_str:
-                errors.append(
-                    f"{prefix}: coordinates equal city-centre reference "
-                    f"({centre_lat_str}, {centre_lon_str}) — offset required"
-                )
-
-        # Cuisines
-        cuisines = r.get("cuisines", [])
-        if not isinstance(cuisines, list) or not cuisines:
-            errors.append(f"{prefix}: cuisines must be a non-empty list")
-
-        # Rating consistency
-        rating = r.get("rating")
-        total_ratings = r.get("total_ratings", 0)
-        if rating is None and total_ratings != 0:
-            errors.append(
-                f"{prefix}: rating is null but total_ratings={total_ratings} (must be 0)"
-            )
-        if rating is not None and total_ratings == 0:
-            errors.append(
-                f"{prefix}: rating={rating} but total_ratings=0 (inconsistent)"
-            )
-        if rating is not None:
-            try:
-                r_d = Decimal(str(rating))
-                if not (0 <= r_d <= 5):
-                    errors.append(f"{prefix}: rating {rating} not in [0.00, 5.00]")
-                if not _decimal_valid(str(rating), 3, 2):
-                    errors.append(
-                        f"{prefix}: rating '{rating}' exceeds Numeric(3,2) precision"
-                    )
-            except Exception:
-                errors.append(f"{prefix}: rating '{rating}' is not a valid decimal")
-        if not isinstance(total_ratings, int) or total_ratings < 0:
-            errors.append(f"{prefix}: total_ratings must be a non-negative integer")
-
-        # Prep time
-        apm = r.get("average_preparation_time_minutes")
-        if not isinstance(apm, int) or apm < 1:
-            errors.append(
-                f"{prefix}: average_preparation_time_minutes must be integer >= 1"
-            )
-
-        # Booleans
-        for field in ("is_open", "is_active"):
-            if not isinstance(r.get(field), bool):
-                errors.append(f"{prefix}: {field} must be a boolean")
-
-    # ── Per-dish ───────────────────────────────────────────────────────────
-
-    for d in dishes:
-        did = d.get("id", "<missing>")
-        prefix = f"Dish {did}"
-
-        # UUID
-        try:
-            uuid.UUID(str(d["id"]), version=4)
-        except (ValueError, AttributeError):
-            errors.append(f"{prefix}: invalid UUID4")
-
-        # Strings
-        for field, max_len in [("name", 255), ("description", 1024)]:
-            val = d.get(field, "")
-            if not val:
-                errors.append(f"{prefix}: {field} is empty")
-            elif len(val) > max_len:
-                errors.append(
-                    f"{prefix}: {field} length {len(val)} exceeds {max_len}"
-                )
-
-        # Price
-        price = d.get("price")
-        try:
-            p_d = Decimal(str(price))
-            if p_d <= 0:
-                errors.append(f"{prefix}: price {price} must be > 0")
-            if not _decimal_valid(str(price), 10, 2):
-                errors.append(
-                    f"{prefix}: price '{price}' exceeds Numeric(10,2) precision"
-                )
-        except Exception:
-            errors.append(f"{prefix}: price '{price}' is not a valid decimal")
-
-        # Ingredients
-        ingredients = d.get("ingredients", [])
-        if not isinstance(ingredients, list) or not ingredients:
-            errors.append(f"{prefix}: ingredients must be a non-empty list")
-        all_known = set(INGREDIENT_ALLERGEN_MAP) | set(NO_ALLERGEN_INGREDIENTS)
-        for ing in ingredients:
-            if not isinstance(ing, str) or not ing:
-                errors.append(f"{prefix}: ingredient is not a non-empty string")
-            elif len(ing) > 64:
-                errors.append(
-                    f"{prefix}: ingredient '{ing}' exceeds 64 characters"
-                )
-            elif ing not in all_known:
-                errors.append(
-                    f"{prefix}: ingredient '{ing}' is not in allergen maps"
-                )
-
-        # Allergen consistency
-        expected_allergens = compute_allergens(ingredients)
-        stored_allergens = sorted(d.get("allergens", []))
-        if stored_allergens != expected_allergens:
-            errors.append(
-                f"{prefix}: allergens {stored_allergens} do not match "
-                f"computed {expected_allergens}"
-            )
-        for alg in d.get("allergens", []):
-            if alg not in ALLERGEN_VOCABULARY:
-                errors.append(
-                    f"{prefix}: allergen '{alg}' not in ALLERGEN_VOCABULARY"
-                )
-
-        # Dietary tags
-        tags = d.get("dietary_tags", [])
-        tag_set = frozenset(tags)
-        if tag_set not in VALID_TAG_SETS:
-            errors.append(
-                f"{prefix}: dietary_tags {sorted(tags)} is not a valid combination"
-            )
-        for tag in tags:
-            if tag not in ALLOWED_DIETARY_TAGS:
-                errors.append(
-                    f"{prefix}: dietary tag '{tag}' not in ALLOWED_DIETARY_TAGS"
-                )
-
-        # Jain validation
-        if "jain" in tags:
-            if "veg" not in tags:
-                errors.append(
-                    f"{prefix}: jain dish must also carry 'veg' tag"
-                )
-            for ing in ingredients:
-                if ing in JAIN_EXCLUDED_INGREDIENTS:
-                    errors.append(
-                        f"{prefix}: jain dish contains excluded ingredient '{ing}'"
-                    )
-
-        # Prep time
-        ptime = d.get("preparation_time_minutes")
-        if not isinstance(ptime, int) or ptime < 1:
-            errors.append(
-                f"{prefix}: preparation_time_minutes must be integer >= 1"
-            )
-
-        # Boolean
-        if not isinstance(d.get("is_available"), bool):
-            errors.append(f"{prefix}: is_available must be a boolean")
-
-    # ── Report ─────────────────────────────────────────────────────────────
-
-    if errors:
-        sys.exit(
-            f"VALIDATION FAILED — {len(errors)} error(s):\n"
-            + "\n".join(errors)
-        )
-
-    print(
-        f"Validation passed: {len(restaurants)} restaurants, "
-        f"{len(dishes)} dishes."
-    )
-
-
-# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    """Generate, validate and write the seed dataset."""
-
-    # Fail fast if any dish template uses an unknown ingredient.
-    _assert_all_ingredients_known()
-
-    print("Generating restaurants...")
-    restaurants = generate_restaurants()
-
-    print("Generating dishes...")
-    dishes: list[dict[str, Any]] = []
-    for idx, restaurant in enumerate(restaurants):
-        cuisine = CUISINE_STYLES[idx % len(CUISINE_STYLES)]
-        dishes.extend(
-            generate_dishes_for_restaurant(
-                restaurant_id=restaurant["id"],
-                cuisine=cuisine,
-                restaurant_index=idx,
-            )
-        )
-
-    print(f"Generated {len(restaurants)} restaurants and {len(dishes)} dishes.")
-    print("Running validation...")
-    validate(restaurants, dishes)
-
-    # Write JSON — only after validation passes.
-    SEED_DIR.mkdir(parents=True, exist_ok=True)
-
-    restaurants_path = SEED_DIR / "restaurants.json"
-    dishes_path = SEED_DIR / "dishes.json"
-
-    with open(restaurants_path, "w", encoding="utf-8") as f:
-        json.dump(restaurants, f, indent=2, ensure_ascii=False)
-    print(f"Written: {restaurants_path}")
-
-    with open(dishes_path, "w", encoding="utf-8") as f:
-        json.dump(dishes, f, indent=2, ensure_ascii=False)
-    print(f"Written: {dishes_path}")
-
-    print("Done.")
+    """Archived entry point — refuses to participate in official seeding."""
+    _ensure_not_official_dir(SEED_DIR)
+    _legacy_notice()
 
 
 if __name__ == "__main__":
