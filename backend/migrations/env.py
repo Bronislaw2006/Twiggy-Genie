@@ -17,11 +17,12 @@ if config.config_file_name is not None:
 
 # ---------------------------------------------------------------------------
 # Metadata for autogenerate support.
-# Every ORM model must inherit from Base and be imported somewhere that is
-# reachable before migrations run.  Add those imports here as models are
-# created, e.g.:
-#   from app.models.user import User  # noqa: F401
+# Importing app.models registers all ORM models with Base.metadata so that
+# Alembic can diff them against the live schema during autogenerate.
+# Add new model modules to app/models/__init__.py as they are created.
 # ---------------------------------------------------------------------------
+import app.models  # noqa: F401 — side-effect import, registers all models
+
 target_metadata = Base.metadata
 
 
