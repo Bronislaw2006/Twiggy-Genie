@@ -9,5 +9,7 @@ from app.models.user import User
 from app.models.web_account import WebAccount
 from app.models.mcp_token import MCPToken
 from app.models.address import Address
+from app.models.restaurant import Restaurant
+from app.models.dish import Dish
 
-__all__ = ["User", "WebAccount", "MCPToken", "Address"]
+__all__ = ["User", "WebAccount", "MCPToken", "Address", "Restaurant", "Dish"]
