@@ -4,13 +4,13 @@ Creates the official MCP Python SDK ``FastMCP`` server configured with:
 - Bearer token authentication via ``MCPTokenVerifier`` and ``AuthSettings``.
 - Streamable HTTP transport served at ``/mcp``.
 - DNS-rebinding protection enabled with configured allowed hosts/origins.
-- Zero tools registered in M3 Phase 1 (reserving the exact 8-tool contract
-  for subsequent phases).
+- The two M3 Phase 2, Part 1 discovery tools registered:
+  ``search_restaurants`` and ``get_menu``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from urllib.parse import urlsplit
 
 from mcp.server.auth.provider import TokenVerifier
@@ -18,10 +18,13 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
+from sqlalchemy.orm import Session
 from starlette.applications import Starlette
 
 from app.core.config import settings
+from app.db.session import _SessionLocal
 from app.mcp.auth import MCP_REQUIRED_SCOPE, MCPTokenVerifier
+from app.mcp.tools import register_discovery_tools
 
 
 def validate_mcp_public_url(raw_url: str) -> str:
@@ -75,12 +78,13 @@ def validate_mcp_public_url(raw_url: str) -> str:
 def create_mcp_server(
     *,
     token_verifier: TokenVerifier | None = None,
+    session_factory: Callable[[], Session] = _SessionLocal,
     public_url: str | None = None,
     allowed_hosts: Sequence[str] | None = None,
     allowed_origins: Sequence[str] | None = None,
     json_response: bool = False,
 ) -> FastMCP:
-    """Create a configured, authenticated ``FastMCP`` server with no tools yet."""
+    """Create a configured, authenticated ``FastMCP`` server."""
     base_url = validate_mcp_public_url(
         public_url if public_url is not None else settings.MCP_PUBLIC_URL
     )
@@ -107,7 +111,7 @@ def create_mcp_server(
         ),
     )
 
-    return FastMCP(
+    server = FastMCP(
         name="Twiggy Genie",
         instructions=(
             "Authenticated Twiggy Genie MCP server. "
@@ -119,6 +123,8 @@ def create_mcp_server(
         json_response=json_response,
         transport_security=transport_security,
     )
+    register_discovery_tools(server, session_factory=session_factory)
+    return server
 
 
 def create_mcp_app(server: FastMCP) -> Starlette:
