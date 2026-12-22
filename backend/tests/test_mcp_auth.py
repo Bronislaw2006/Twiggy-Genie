@@ -280,12 +280,18 @@ class TestMCPTokenVerifier:
 # ---------------------------------------------------------------------------
 
 class TestMCPEndpointIntegration:
-    def test_only_expected_four_tools_registered(self) -> None:
+    def test_only_expected_five_tools_registered(self) -> None:
         server = create_mcp_server(
             token_verifier=MCPTokenVerifier(session_factory=_make_session_factory({}))
         )
         names = {tool.name for tool in server._tool_manager.list_tools()}
-        assert names == {"search_restaurants", "get_menu", "add_to_cart", "view_cart"}
+        assert names == {
+            "search_restaurants",
+            "get_menu",
+            "add_to_cart",
+            "view_cart",
+            "preview_order",
+        }
 
     def test_valid_initialize_request_succeeds(self) -> None:
         raw = _make_token()

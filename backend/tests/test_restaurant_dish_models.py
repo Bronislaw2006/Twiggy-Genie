@@ -49,7 +49,7 @@ def _check_sql(table, name: str) -> str:
 # ---------------------------------------------------------------------------
 
 class TestRegistration:
-    def test_all_six_tables_registered(self) -> None:
+    def test_all_model_tables_registered(self) -> None:
         expected = {
             "users",
             "web_accounts",
@@ -59,6 +59,7 @@ class TestRegistration:
             "dishes",
             "carts",
             "cart_items",
+            "order_confirmations",
         }
         assert expected == set(Base.metadata.tables.keys())
 

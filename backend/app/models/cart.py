@@ -24,6 +24,7 @@ class Cart(Base):
     __tablename__ = "carts"
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_carts_user_id"),
+        UniqueConstraint("id", "user_id", name="uq_carts_id_user_id"),
         Index("ix_carts_restaurant_id", "restaurant_id"),
     )
 

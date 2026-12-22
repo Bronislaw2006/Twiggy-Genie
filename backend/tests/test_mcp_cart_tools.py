@@ -13,7 +13,7 @@ import json
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import MagicMock
 
@@ -27,6 +27,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     JSON,
     MetaData,
@@ -35,6 +36,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     create_engine,
+    delete,
     func,
     select,
     update,
@@ -50,6 +52,7 @@ from app.db.base import Base
 from app.mcp.auth import MCP_REQUIRED_SCOPE, hash_bearer_token
 from app.mcp.server import create_mcp_app, create_mcp_server
 from app.services import cart as cart_service
+from app.services import order_preview as preview_service
 
 _INIT_PAYLOAD = {
     "jsonrpc": "2.0",
@@ -206,6 +209,7 @@ def _make_cart_db():
         Column("restaurant_id", String(16), ForeignKey("restaurants.id"), nullable=False),
         Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
         Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+        UniqueConstraint("id", "user_id", name="uq_carts_id_user_id"),
     )
     cart_items = Table(
         "cart_items",
@@ -217,6 +221,30 @@ def _make_cart_db():
         Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
         Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
         UniqueConstraint("cart_id", "dish_id", name="uq_cart_items_cart_dish"),
+    )
+    Table(
+        "order_confirmations",
+        md,
+        Column("id", UUID(as_uuid=False), primary_key=True),
+        Column("user_id", UUID(as_uuid=False), nullable=False),
+        Column("cart_id", UUID(as_uuid=False), nullable=False),
+        Column("confirmation_hash", String(64), nullable=False),
+        Column("cart_snapshot", JSON, nullable=False),
+        Column("subtotal", Numeric(10, 2), nullable=False),
+        Column("created_at", DateTime(timezone=True), nullable=False),
+        Column("expires_at", DateTime(timezone=True), nullable=False),
+        Column("used_at", DateTime(timezone=True), nullable=True),
+        ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["cart_id", "user_id"],
+            ["carts.id", "carts.user_id"],
+            name="fk_order_confirmations_cart_user",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "confirmation_hash",
+            name="uq_order_confirmations_confirmation_hash",
+        ),
     )
     md.create_all(engine)
 
@@ -264,6 +292,15 @@ def _make_cart_db():
 @pytest.fixture()
 def cart_db():
     return _make_cart_db()
+
+
+def _read_confirmation_rows(md, session_factory):
+    db = session_factory()
+    try:
+        return db.execute(select(md.tables["order_confirmations"])).mappings().all()
+    finally:
+        db.rollback()
+        db.close()
 
 
 # ---------------------------------------------------------------------------
@@ -530,12 +567,284 @@ class TestCartService:
         assert cart_service.view_cart(user_id=USER_VEG, session_factory=sf).is_empty is True
 
 
+class TestOrderPreviewService:
+    @staticmethod
+    def _add_cart_item(session_factory, user_id=USER_VEG, dish_id="D0001", quantity=1):
+        return cart_service.add_to_cart(
+            user_id=user_id,
+            dish_id=dish_id,
+            quantity=quantity,
+            session_factory=session_factory,
+        )
+
+    def test_user_lock_is_the_first_query(self, cart_db) -> None:
+        _, _, sf, _ = cart_db
+        statements = []
+
+        class _RecordingSession:
+            def __init__(self) -> None:
+                self._real_session = sf()
+
+            def execute(self, statement, *args, **kwargs):
+                statements.append(statement)
+                return self._real_session.execute(statement, *args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._real_session, name)
+
+        self._add_cart_item(sf)
+        preview_service.preview_order(
+            user_id=USER_VEG,
+            session_factory=_RecordingSession,
+        )
+
+        first_sql = str(statements[0].compile(dialect=postgresql.dialect()))
+        assert "FROM users" in first_sql
+        assert "FOR UPDATE" in first_sql
+        assert any("carts" in str(statement) for statement in statements[1:])
+
+    def test_missing_user_and_missing_or_empty_cart_are_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        with pytest.raises(preview_service.OrderPreviewUserNotFoundError):
+            preview_service.preview_order(
+                user_id="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+                session_factory=sf,
+            )
+
+        with pytest.raises(preview_service.OrderPreviewCartNotFoundError):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+        self._add_cart_item(sf)
+        with engine.begin() as conn:
+            conn.execute(delete(md.tables["cart_items"]))
+
+        with pytest.raises(preview_service.OrderPreviewEmptyCartError):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+    def test_closed_restaurant_is_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["restaurants"])
+                .where(md.tables["restaurants"].c.id == "R001")
+                .values(is_open=False)
+            )
+        with pytest.raises(preview_service.OrderPreviewInvalidCartError, match="closed"):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+    def test_missing_dish_is_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["cart_items"])
+                .values(dish_id="D9999")
+            )
+        with pytest.raises(
+            preview_service.OrderPreviewInvalidCartError,
+            match="no longer available",
+        ):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+    def test_diet_violation_is_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["dishes"])
+                .where(md.tables["dishes"].c.id == "D0001")
+                .values(veg_type="egg")
+            )
+        with pytest.raises(preview_service.OrderPreviewInvalidCartError):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+    def test_jain_violation_is_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        self._add_cart_item(sf, user_id=USER_JAIN)
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["dishes"])
+                .where(md.tables["dishes"].c.id == "D0001")
+                .values(jain_friendly=False)
+            )
+        with pytest.raises(preview_service.OrderPreviewInvalidCartError):
+            preview_service.preview_order(user_id=USER_JAIN, session_factory=sf)
+
+    def test_allergen_violation_is_rejected(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["dishes"])
+                .where(md.tables["dishes"].c.id == "D0001")
+                .values(allergens=["peanut"])
+            )
+        with pytest.raises(preview_service.OrderPreviewInvalidCartError):
+            preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+    def test_decimal_preview_snapshot_expiry_and_cart_immutability(self, cart_db) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf, quantity=2)
+        cart_rows_before = _read_confirmation_rows(md, sf)
+
+        preview = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+        assert preview.subtotal == Decimal("241.00")
+        assert preview.items[0].unit_price == Decimal("120.50")
+        assert preview.items[0].line_total == Decimal("241.00")
+        assert preview.items[0].quantity == 2
+        assert preview.requires_additional_confirmation is False
+        assert preview.expires_at - preview.created_at == timedelta(minutes=10)
+        assert cart_rows_before == []
+
+        db = sf()
+        try:
+            cart_items = db.execute(select(md.tables["cart_items"])).mappings().all()
+            confirmations = (
+                db.execute(select(md.tables["order_confirmations"]))
+                .mappings()
+                .all()
+            )
+        finally:
+            db.rollback()
+            db.close()
+        assert cart_items[0]["quantity"] == 2
+        assert len(confirmations) == 1
+        snapshot = confirmations[0]["cart_snapshot"]
+        assert snapshot["restaurant"]["id"] == "R001"
+        assert snapshot["restaurant"]["name"] == "South Spice"
+        assert snapshot["items"] == [
+            {
+                "dish_id": "D0001",
+                "quantity": 2,
+                "unit_price": "120.50",
+                "line_total": "241.00",
+                "validation": {
+                    "veg_type": "veg",
+                    "jain_friendly": True,
+                    "dish_allergens": [],
+                    "eligible_for_profile": True,
+                },
+            }
+        ]
+        assert snapshot["validation"] == {
+            "diet": "veg",
+            "excluded_allergens": ["peanut"],
+            "restaurant_is_open": True,
+        }
+        assert confirmations[0]["expires_at"] - confirmations[0]["created_at"] == timedelta(
+            minutes=10
+        )
+
+    def test_only_confirmation_hash_is_persisted(self, cart_db) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        preview = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+        confirmations = _read_confirmation_rows(md, sf)
+
+        assert len(confirmations) == 1
+        assert confirmations[0]["confirmation_hash"] == hashlib.sha256(
+            preview.confirmation_id.encode("utf-8")
+        ).hexdigest()
+        assert confirmations[0]["confirmation_hash"] != preview.confirmation_id
+
+    @pytest.mark.parametrize(
+        ("price", "requires_confirmation"),
+        [("2000.00", False), ("2000.01", True)],
+    )
+    def test_two_thousand_boundary_and_high_value_requirement(
+        self, cart_db, price: str, requires_confirmation: bool
+    ) -> None:
+        engine, md, sf, _ = cart_db
+        with engine.begin() as conn:
+            conn.execute(
+                update(md.tables["dishes"])
+                .where(md.tables["dishes"].c.id == "D0001")
+                .values(price=Decimal(price))
+            )
+        self._add_cart_item(sf)
+
+        preview = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+        assert preview.subtotal == Decimal(price)
+        assert preview.requires_additional_confirmation is requires_confirmation
+        if requires_confirmation:
+            assert "separate explicit human approval" in preview.message
+
+    def test_new_preview_invalidates_older_unused_confirmation(self, cart_db) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        first = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+        second = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+        confirmations = _read_confirmation_rows(md, sf)
+
+        assert first.confirmation_id != second.confirmation_id
+        assert len(confirmations) == 1
+        assert confirmations[0]["confirmation_hash"] == hashlib.sha256(
+            second.confirmation_id.encode("utf-8")
+        ).hexdigest()
+
+    def test_cart_mutation_invalidates_unused_confirmation(self, cart_db) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+        assert len(_read_confirmation_rows(md, sf)) == 1
+
+        self._add_cart_item(sf, quantity=1)
+
+        assert _read_confirmation_rows(md, sf) == []
+
+    def test_previous_confirmation_is_restored_when_new_preview_rolls_back(
+        self, cart_db
+    ) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf)
+        first = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+        failing_session = MagicMock(wraps=sf())
+        failing_session.flush.side_effect = OperationalError(
+            "INSERT",
+            {},
+            Exception("private database detail"),
+        )
+
+        with pytest.raises(preview_service.OrderPreviewUnavailableError) as error:
+            preview_service.preview_order(
+                user_id=USER_VEG,
+                session_factory=lambda: failing_session,
+            )
+
+        assert "private database detail" not in str(error.value)
+        failing_session.rollback.assert_called_once()
+        failing_session.commit.assert_not_called()
+        rows = _read_confirmation_rows(md, sf)
+        assert len(rows) == 1
+        assert rows[0]["confirmation_hash"] == hashlib.sha256(
+            first.confirmation_id.encode("utf-8")
+        ).hexdigest()
+
+    def test_confirmations_are_isolated_by_authenticated_user(self, cart_db) -> None:
+        _, md, sf, _ = cart_db
+        self._add_cart_item(sf, user_id=USER_VEG)
+        preview = preview_service.preview_order(user_id=USER_VEG, session_factory=sf)
+
+        with pytest.raises(preview_service.OrderPreviewCartNotFoundError):
+            preview_service.preview_order(user_id=USER_JAIN, session_factory=sf)
+
+        rows = _read_confirmation_rows(md, sf)
+        assert len(rows) == 1
+        assert rows[0]["user_id"] == USER_VEG
+        assert rows[0]["confirmation_hash"] == hashlib.sha256(
+            preview.confirmation_id.encode("utf-8")
+        ).hexdigest()
+
+
 # ---------------------------------------------------------------------------
 # 3. Authenticated Streamable HTTP MCP JSON-RPC integration
 # ---------------------------------------------------------------------------
 
 class TestMCPCartEndpoints:
-    def test_four_tools_registered_and_cart_flow_over_mcp(self, cart_db) -> None:
+    def test_five_tools_registered_and_cart_flow_over_mcp(self, cart_db) -> None:
         _, _, sf, tokens = cart_db
         token_to_user = {tok: uid for uid, tok in tokens.items()}
         server = create_mcp_server(
@@ -570,11 +879,22 @@ class TestMCPCartEndpoints:
             # Unauthenticated call rejected with 401.
             assert client.post("/mcp", json=_INIT_PAYLOAD, headers=_MCP_HEADERS).status_code == 401
 
-            # Exactly four tools registered.
+            # Exactly five tools registered.
             tools_resp = _call(client, USER_VEG, "tools/list", {}, 2)
             assert tools_resp.status_code == 200
             tool_names = {t["name"] for t in tools_resp.json()["result"]["tools"]}
-            assert tool_names == {"search_restaurants", "get_menu", "add_to_cart", "view_cart"}
+            assert tool_names == {
+                "search_restaurants",
+                "get_menu",
+                "add_to_cart",
+                "view_cart",
+                "preview_order",
+            }
+            tools_by_name = {
+                tool["name"]: tool
+                for tool in tools_resp.json()["result"]["tools"]
+            }
+            assert tools_by_name["preview_order"]["inputSchema"]["properties"] == {}
 
             # add_to_cart over MCP JSON-RPC.
             add_resp = _call(
@@ -599,9 +919,24 @@ class TestMCPCartEndpoints:
             assert view_payload["is_empty"] is False
             assert view_payload["subtotal"] == "241.00"
 
+            preview_resp = _call(
+                client,
+                USER_VEG,
+                "tools/call",
+                {"name": "preview_order", "arguments": {}},
+                5,
+            )
+            assert preview_resp.status_code == 200
+            preview_payload = json.loads(
+                preview_resp.json()["result"]["content"][0]["text"]
+            )
+            assert preview_payload["subtotal"] == "241.00"
+            assert preview_payload["requires_additional_confirmation"] is False
+            assert len(preview_payload["confirmation_id"]) > 0
+
             # USER_JAIN sees empty cart (strict isolation).
             jain_view = _call(
-                client, USER_JAIN, "tools/call", {"name": "view_cart", "arguments": {}}, 5
+                client, USER_JAIN, "tools/call", {"name": "view_cart", "arguments": {}}, 6
             )
             assert jain_view.status_code == 200
             jain_payload = json.loads(jain_view.json()["result"]["content"][0]["text"])

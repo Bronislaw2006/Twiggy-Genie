@@ -1,10 +1,11 @@
 """MCP tool registrations for Twiggy Genie.
 
-Registers the four current tools:
+Registers the five current tools:
 1. ``search_restaurants``
 2. ``get_menu``
 3. ``add_to_cart``
 4. ``view_cart``
+5. ``preview_order``
 
 All tools resolve the authenticated user exclusively via
 ``get_authenticated_user_id()`` and preserve ``Decimal`` precision for prices
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.db.session import _SessionLocal
 from app.mcp.auth import get_authenticated_user_id
 from app.services import cart as cart_service
+from app.services import order_preview as order_preview_service
 from app.services import restaurant_menu as service
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,7 @@ def register_mcp_tools(
     *,
     session_factory: Callable[[], Session] = _SessionLocal,
 ) -> None:
-    """Register all four current MCP tools on ``server``."""
+    """Register all five current MCP tools on ``server``."""
 
     @server.tool()
     async def search_restaurants(
@@ -250,4 +252,22 @@ def register_mcp_tools(
         except Exception as exc:
             logger.warning("view_cart failed (%s)", type(exc).__name__)
             raise RuntimeError("Cart lookup is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def preview_order() -> dict[str, Any]:
+        """Preview the authenticated user's cart without creating an order."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: order_preview_service.preview_order(
+                    user_id=user_id,
+                    session_factory=session_factory,
+                )
+            )
+        except order_preview_service.OrderPreviewError as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("preview_order failed (%s)", type(exc).__name__)
+            raise RuntimeError("Order preview is temporarily unavailable.") from None
         return _serialize_payload(result)

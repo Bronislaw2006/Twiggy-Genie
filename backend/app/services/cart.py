@@ -28,6 +28,7 @@ from app.db.session import _SessionLocal
 from app.models.cart import Cart
 from app.models.cart_item import CartItem
 from app.models.dish import Dish
+from app.models.order_confirmation import OrderConfirmation
 from app.models.restaurant import Restaurant
 from app.models.user import User
 from app.schemas.cart import (
@@ -407,6 +408,13 @@ def add_to_cart(
                 message = f"Added {validated_qty} x '{dish_row['dish_name']}' to your cart."
             cart.updated_at = func.now()
 
+        db.execute(
+            delete(OrderConfirmation).where(
+                OrderConfirmation.user_id == user_id,
+                OrderConfirmation.cart_id == cart.id,
+                OrderConfirmation.used_at.is_(None),
+            )
+        )
         db.flush()
         restaurant_info = {
             "id": dish_row["rest_id"],
