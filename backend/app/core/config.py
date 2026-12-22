@@ -17,6 +17,14 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
     APP_ENV: str = "development"
+    MCP_PUBLIC_URL: str = "http://localhost:8000"
+    MCP_ALLOWED_HOSTS: list[str] = [
+        "localhost",
+        "localhost:*",
+        "127.0.0.1",
+        "127.0.0.1:*",
+    ]
+    MCP_ALLOWED_ORIGINS: list[str] = []
 
 
 # Single shared instance. Import this throughout the application.
