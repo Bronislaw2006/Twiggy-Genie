@@ -4,8 +4,9 @@ Creates the official MCP Python SDK ``FastMCP`` server configured with:
 - Bearer token authentication via ``MCPTokenVerifier`` and ``AuthSettings``.
 - Streamable HTTP transport served at ``/mcp``.
 - DNS-rebinding protection enabled with configured allowed hosts/origins.
-- The five current tools registered: ``search_restaurants``, ``get_menu``,
-  ``add_to_cart``, ``view_cart``, and ``preview_order``.
+- The eight current tools registered: ``search_restaurants``, ``get_menu``,
+  ``add_to_cart``, ``view_cart``, ``preview_order``, ``place_order``,
+  ``track_order``, and ``cancel_order``.
 """
 
 from __future__ import annotations

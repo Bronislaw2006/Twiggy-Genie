@@ -1,11 +1,19 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.eval import router as eval_router
+from app.api.auth import router as auth_router
+from app.api.orders import router as orders_router
+from app.api.agent import router as agent_router
+from app.core.config import settings
 from app.mcp.server import create_mcp_app, create_mcp_server
 
 
@@ -40,6 +48,50 @@ class _MCPAppProxy:
 _mcp_proxy = _MCPAppProxy()
 
 
+class RouteAwareCORSMiddleware:
+    """Apply website CORS only to website routes and MCP CORS to /mcp."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        website_origin: str,
+        mcp_origins: list[str],
+    ) -> None:
+        self.website_cors = CORSMiddleware(
+            app=app,
+            allow_origins=[website_origin],
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Accept", "Content-Type", "X-CSRF-Token"],
+        )
+        self.mcp_cors = CORSMiddleware(
+            app=app,
+            allow_origins=mcp_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=[
+                "Accept",
+                "Authorization",
+                "Content-Type",
+                "Last-Event-ID",
+                "Mcp-Protocol-Version",
+                "Mcp-Session-Id",
+            ],
+            expose_headers=[
+                "Mcp-Protocol-Version",
+                "Mcp-Session-Id",
+                "WWW-Authenticate",
+            ],
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("path") in {"/mcp", "/mcp/"}:
+            await self.mcp_cors(scope, receive, send)
+            return
+        await self.website_cors(scope, receive, send)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Own and manage the MCP Streamable HTTP server lifecycle."""
@@ -60,7 +112,37 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    RouteAwareCORSMiddleware,
+    website_origin=settings.ALLOWED_FRONTEND_ORIGIN,
+    mcp_origins=settings.MCP_ALLOWED_ORIGINS,
+)
+
 app.include_router(eval_router)
+app.include_router(auth_router)
+app.include_router(orders_router)
+app.include_router(agent_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def sanitized_auth_validation_errors(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    if request.url.path.startswith("/api/auth/"):
+        errors = [
+            {
+                key: value
+                for key, value in error.items()
+                if key not in {"input", "ctx"}
+            }
+            for error in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content=jsonable_encoder({"detail": errors}),
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.get("/health")

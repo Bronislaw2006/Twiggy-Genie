@@ -60,6 +60,12 @@ class TestRegistration:
             "carts",
             "cart_items",
             "order_confirmations",
+            "orders",
+            "order_approvals",
+            "web_sessions",
+            "web_order_previews",
+            "auth_pairing_codes",
+            "auth_rate_limits",
         }
         assert expected == set(Base.metadata.tables.keys())
 

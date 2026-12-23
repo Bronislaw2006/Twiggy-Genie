@@ -508,6 +508,9 @@ class TestMCPToolEndpoints:
                 "add_to_cart",
                 "view_cart",
                 "preview_order",
+                "place_order",
+                "track_order",
+                "cancel_order",
             }
 
             # Verify generated MCP input schemas expose numeric Decimal types

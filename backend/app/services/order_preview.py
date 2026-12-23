@@ -83,6 +83,141 @@ def _rollback(db: Session) -> None:
         )
 
 
+def build_current_cart_snapshot(
+    db: Session,
+    *,
+    user_id: str,
+    cart: Cart,
+) -> tuple[list[OrderPreviewItem], Decimal, dict[str, Any]]:
+    """Revalidate a cart and return its canonical order snapshot."""
+    diet, excluded_allergens, _, _ = _get_user_profile(db, user_id)
+    forbidden_allergens = set(excluded_allergens)
+
+    restaurant_row = db.execute(
+        select(
+            Restaurant.id,
+            Restaurant.name,
+            Restaurant.city,
+            Restaurant.cuisine,
+            Restaurant.is_open,
+        ).where(Restaurant.id == cart.restaurant_id)
+    ).mappings().first()
+    if restaurant_row is None:
+        raise OrderPreviewInvalidCartError(
+            "The cart's restaurant is no longer available."
+        )
+    if not bool(restaurant_row["is_open"]):
+        raise OrderPreviewInvalidCartError(
+            "The cart's restaurant is currently closed."
+        )
+
+    item_rows = db.execute(
+        select(
+            CartItem.dish_id,
+            CartItem.quantity,
+            Dish.id.label("existing_dish_id"),
+            Dish.restaurant_id.label("dish_restaurant_id"),
+            Dish.name,
+            Dish.veg_type,
+            Dish.jain_friendly,
+            Dish.allergens,
+            Dish.price,
+        )
+        .outerjoin(Dish, Dish.id == CartItem.dish_id)
+        .where(CartItem.cart_id == cart.id)
+        .order_by(CartItem.created_at.asc(), CartItem.dish_id.asc())
+    ).mappings().all()
+    if not item_rows:
+        raise OrderPreviewEmptyCartError("Your cart is empty.")
+
+    response_items: list[OrderPreviewItem] = []
+    snapshot_items: list[dict[str, Any]] = []
+    subtotal = Decimal("0.00")
+    for row in item_rows:
+        if row["existing_dish_id"] is None:
+            raise OrderPreviewInvalidCartError(
+                "One or more cart dishes are no longer available."
+            )
+        if row["dish_restaurant_id"] != cart.restaurant_id:
+            raise OrderPreviewInvalidCartError(
+                "A cart dish does not belong to the cart's restaurant."
+            )
+
+        quantity = int(row["quantity"])
+        if (
+            quantity < cart_service.MIN_ITEM_QUANTITY
+            or quantity > cart_service.MAX_ITEM_QUANTITY
+        ):
+            raise OrderPreviewInvalidCartError(
+                "A cart item has an invalid quantity."
+            )
+
+        dish_allergens = list(row["allergens"] or [])
+        eligibility_reasons = cart_service._evaluate_item_eligibility(
+            diet=diet,
+            forbidden_allergens=forbidden_allergens,
+            restaurant_is_open=bool(restaurant_row["is_open"]),
+            veg_type=row["veg_type"],
+            jain_friendly=bool(row["jain_friendly"]),
+            dish_allergens=dish_allergens,
+        )
+        if eligibility_reasons:
+            raise OrderPreviewInvalidCartError(
+                "One or more cart items are no longer eligible."
+            )
+
+        unit_price = _money(row["price"])
+        line_total = cart_service._quantize_money(unit_price * quantity)
+        subtotal += line_total
+        response_items.append(
+            OrderPreviewItem(
+                dish_id=row["dish_id"],
+                name=row["name"],
+                quantity=quantity,
+                unit_price=unit_price,
+                line_total=line_total,
+            )
+        )
+        snapshot_items.append(
+            {
+                "dish_id": row["dish_id"],
+                "name": row["name"],
+                "quantity": quantity,
+                "unit_price": format(unit_price, ".2f"),
+                "line_total": format(line_total, ".2f"),
+                "validation": {
+                    "veg_type": row["veg_type"],
+                    "jain_friendly": bool(row["jain_friendly"]),
+                    "dish_allergens": dish_allergens,
+                    "eligible_for_profile": True,
+                },
+            }
+        )
+
+    subtotal = cart_service._quantize_money(subtotal)
+    requires_additional_confirmation = subtotal > ADDITIONAL_CONFIRMATION_THRESHOLD
+    snapshot = {
+        "schema_version": 2,
+        "cart_id": str(cart.id),
+        "cart_updated_at": _as_utc(cart.updated_at).isoformat(),
+        "restaurant": {
+            "id": restaurant_row["id"],
+            "name": restaurant_row["name"],
+            "city": restaurant_row["city"],
+            "cuisine": restaurant_row["cuisine"],
+        },
+        "items": snapshot_items,
+        "subtotal": format(subtotal, ".2f"),
+        "validation": {
+            "diet": diet,
+            "excluded_allergens": sorted(forbidden_allergens),
+            "restaurant_is_open": True,
+        },
+        "requires_additional_confirmation": requires_additional_confirmation,
+    }
+    return response_items, subtotal, snapshot
+
+
 def preview_order(
     *,
     user_id: str,
@@ -100,115 +235,19 @@ def preview_order(
                 "Authenticated user was not found."
             )
 
-        diet, excluded_allergens, _, _ = _get_user_profile(db, user_id)
-        forbidden_allergens = set(excluded_allergens)
-
         cart = db.execute(
             select(Cart).where(Cart.user_id == user_id)
         ).scalar_one_or_none()
         if cart is None:
             raise OrderPreviewCartNotFoundError("No cart was found for your account.")
 
-        restaurant_row = db.execute(
-            select(
-                Restaurant.id,
-                Restaurant.name,
-                Restaurant.city,
-                Restaurant.cuisine,
-                Restaurant.is_open,
-            ).where(Restaurant.id == cart.restaurant_id)
-        ).mappings().first()
-        if restaurant_row is None:
-            raise OrderPreviewInvalidCartError(
-                "The cart's restaurant is no longer available."
-            )
-        if not bool(restaurant_row["is_open"]):
-            raise OrderPreviewInvalidCartError(
-                "The cart's restaurant is currently closed."
-            )
-
-        item_rows = db.execute(
-            select(
-                CartItem.dish_id,
-                CartItem.quantity,
-                Dish.id.label("existing_dish_id"),
-                Dish.restaurant_id.label("dish_restaurant_id"),
-                Dish.name,
-                Dish.veg_type,
-                Dish.jain_friendly,
-                Dish.allergens,
-                Dish.price,
-            )
-            .outerjoin(Dish, Dish.id == CartItem.dish_id)
-            .where(CartItem.cart_id == cart.id)
-            .order_by(CartItem.created_at.asc(), CartItem.dish_id.asc())
-        ).mappings().all()
-        if not item_rows:
-            raise OrderPreviewEmptyCartError("Your cart is empty.")
-
-        response_items: list[OrderPreviewItem] = []
-        snapshot_items: list[dict[str, Any]] = []
-        subtotal = Decimal("0.00")
-        for row in item_rows:
-            if row["existing_dish_id"] is None:
-                raise OrderPreviewInvalidCartError(
-                    "One or more cart dishes are no longer available."
-                )
-            if row["dish_restaurant_id"] != cart.restaurant_id:
-                raise OrderPreviewInvalidCartError(
-                    "A cart dish does not belong to the cart's restaurant."
-                )
-
-            quantity = int(row["quantity"])
-            if quantity < cart_service.MIN_ITEM_QUANTITY or quantity > cart_service.MAX_ITEM_QUANTITY:
-                raise OrderPreviewInvalidCartError(
-                    "A cart item has an invalid quantity."
-                )
-
-            dish_allergens = list(row["allergens"] or [])
-            eligibility_reasons = cart_service._evaluate_item_eligibility(
-                diet=diet,
-                forbidden_allergens=forbidden_allergens,
-                restaurant_is_open=bool(restaurant_row["is_open"]),
-                veg_type=row["veg_type"],
-                jain_friendly=bool(row["jain_friendly"]),
-                dish_allergens=dish_allergens,
-            )
-            if eligibility_reasons:
-                raise OrderPreviewInvalidCartError(
-                    "One or more cart items are no longer eligible."
-                )
-
-            unit_price = _money(row["price"])
-            line_total = cart_service._quantize_money(unit_price * quantity)
-            subtotal += line_total
-            response_items.append(
-                OrderPreviewItem(
-                    dish_id=row["dish_id"],
-                    name=row["name"],
-                    quantity=quantity,
-                    unit_price=unit_price,
-                    line_total=line_total,
-                )
-            )
-            snapshot_items.append(
-                {
-                    "dish_id": row["dish_id"],
-                    "quantity": quantity,
-                    "unit_price": format(unit_price, ".2f"),
-                    "line_total": format(line_total, ".2f"),
-                    "validation": {
-                        "veg_type": row["veg_type"],
-                        "jain_friendly": bool(row["jain_friendly"]),
-                        "dish_allergens": dish_allergens,
-                        "eligible_for_profile": True,
-                    },
-                }
-            )
-
-        subtotal = cart_service._quantize_money(subtotal)
-        requires_additional_confirmation = (
-            subtotal > ADDITIONAL_CONFIRMATION_THRESHOLD
+        response_items, subtotal, snapshot = build_current_cart_snapshot(
+            db,
+            user_id=user_id,
+            cart=cart,
+        )
+        requires_additional_confirmation = bool(
+            snapshot["requires_additional_confirmation"]
         )
         created_at = datetime.now(timezone.utc)
         expires_at = created_at + ORDER_PREVIEW_TTL
@@ -216,28 +255,6 @@ def preview_order(
         confirmation_hash = hashlib.sha256(
             confirmation_id.encode("utf-8")
         ).hexdigest()
-        cart_updated_at = _as_utc(cart.updated_at)
-
-        snapshot = {
-            "schema_version": 1,
-            "cart_id": str(cart.id),
-            "cart_updated_at": cart_updated_at.isoformat(),
-            "restaurant": {
-                "id": restaurant_row["id"],
-                "name": restaurant_row["name"],
-                "city": restaurant_row["city"],
-                "cuisine": restaurant_row["cuisine"],
-            },
-            "items": snapshot_items,
-            "subtotal": format(subtotal, ".2f"),
-            "validation": {
-                "diet": diet,
-                "excluded_allergens": sorted(forbidden_allergens),
-                "restaurant_is_open": True,
-            },
-            "requires_additional_confirmation": requires_additional_confirmation,
-        }
-
         db.execute(
             delete(OrderConfirmation).where(
                 OrderConfirmation.user_id == user_id,
@@ -268,10 +285,10 @@ def preview_order(
             )
         response = OrderPreviewResponse(
             restaurant=OrderPreviewRestaurant(
-                id=restaurant_row["id"],
-                name=restaurant_row["name"],
-                city=restaurant_row["city"],
-                cuisine=restaurant_row["cuisine"],
+                id=snapshot["restaurant"]["id"],
+                name=snapshot["restaurant"]["name"],
+                city=snapshot["restaurant"]["city"],
+                cuisine=snapshot["restaurant"]["cuisine"],
             ),
             items=response_items,
             subtotal=subtotal,

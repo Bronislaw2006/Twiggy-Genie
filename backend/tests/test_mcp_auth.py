@@ -280,7 +280,7 @@ class TestMCPTokenVerifier:
 # ---------------------------------------------------------------------------
 
 class TestMCPEndpointIntegration:
-    def test_only_expected_five_tools_registered(self) -> None:
+    def test_all_eight_expected_tools_registered(self) -> None:
         server = create_mcp_server(
             token_verifier=MCPTokenVerifier(session_factory=_make_session_factory({}))
         )
@@ -291,6 +291,9 @@ class TestMCPEndpointIntegration:
             "add_to_cart",
             "view_cart",
             "preview_order",
+            "place_order",
+            "track_order",
+            "cancel_order",
         }
 
     def test_valid_initialize_request_succeeds(self) -> None:
@@ -312,6 +315,33 @@ class TestMCPEndpointIntegration:
         assert "mcp-session-id" in resp.headers
         body = resp.json()
         assert body["result"]["serverInfo"]["name"] == "Twiggy Genie"
+
+    def test_streamable_http_accepts_only_canonical_path_and_trailing_slash_redirects(
+        self,
+    ) -> None:
+        test_app = _build_test_app(_make_session_factory({}))
+        with TestClient(test_app) as client:
+            exact = client.post(
+                "/mcp",
+                json=_INIT_PAYLOAD,
+                headers=_MCP_HEADERS,
+            )
+            trailing = client.post(
+                "/mcp/",
+                json=_INIT_PAYLOAD,
+                headers=_MCP_HEADERS,
+                follow_redirects=False,
+            )
+            nested = client.post(
+                "/mcp/child",
+                json=_INIT_PAYLOAD,
+                headers=_MCP_HEADERS,
+            )
+
+        assert exact.status_code == 401
+        assert trailing.status_code == 307
+        assert trailing.headers["location"].endswith("/mcp")
+        assert nested.status_code == 404
 
     def test_missing_bearer_token_returns_401(self) -> None:
         test_app = _build_test_app(_make_session_factory({}))

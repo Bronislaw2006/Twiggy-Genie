@@ -1,11 +1,14 @@
 """MCP tool registrations for Twiggy Genie.
 
-Registers the five current tools:
+Registers all eight current tools:
 1. ``search_restaurants``
 2. ``get_menu``
 3. ``add_to_cart``
 4. ``view_cart``
 5. ``preview_order``
+6. ``place_order``
+7. ``track_order``
+8. ``cancel_order``
 
 All tools resolve the authenticated user exclusively via
 ``get_authenticated_user_id()`` and preserve ``Decimal`` precision for prices
@@ -28,6 +31,7 @@ from app.db.session import _SessionLocal
 from app.mcp.auth import get_authenticated_user_id
 from app.services import cart as cart_service
 from app.services import order_preview as order_preview_service
+from app.services import orders as order_service
 from app.services import restaurant_menu as service
 
 logger = logging.getLogger(__name__)
@@ -43,7 +47,7 @@ def register_mcp_tools(
     *,
     session_factory: Callable[[], Session] = _SessionLocal,
 ) -> None:
-    """Register all five current MCP tools on ``server``."""
+    """Register all eight current MCP tools on ``server``."""
 
     @server.tool()
     async def search_restaurants(
@@ -270,4 +274,95 @@ def register_mcp_tools(
         except Exception as exc:
             logger.warning("preview_order failed (%s)", type(exc).__name__)
             raise RuntimeError("Order preview is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def place_order(
+        confirmation_id: Annotated[
+            str,
+            Field(
+                min_length=32,
+                max_length=128,
+                description=(
+                    "One-time confirmation_id returned by preview_order. "
+                    "Never include it in a URL or share it."
+                ),
+            ),
+        ],
+        confirm: Annotated[
+            bool,
+            Field(
+                strict=True,
+                description=(
+                    "Explicitly confirm the previewed order. For orders above "
+                    "\u20b92,000 this only creates a pending website approval; "
+                    "it does not approve or place the order."
+                ),
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Place an ordinary confirmed order or request human website approval."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: order_service.place_order(
+                    user_id=user_id,
+                    confirmation_id=confirmation_id,
+                    confirm=confirm,
+                    session_factory=session_factory,
+                )
+            )
+        except order_service.OrderLifecycleError as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("place_order failed (%s)", type(exc).__name__)
+            raise RuntimeError("Order placement is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def track_order(
+        order_id: Annotated[
+            str,
+            Field(description="Order UUID returned by place_order."),
+        ],
+    ) -> dict[str, Any]:
+        """Track an order belonging only to the authenticated MCP user."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: order_service.track_order(
+                    user_id=user_id,
+                    order_id=order_id,
+                    session_factory=session_factory,
+                )
+            )
+        except order_service.OrderLifecycleError as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("track_order failed (%s)", type(exc).__name__)
+            raise RuntimeError("Order lookup is temporarily unavailable.") from None
+        return _serialize_payload(result)
+
+    @server.tool()
+    async def cancel_order(
+        order_id: Annotated[
+            str,
+            Field(description="Order UUID returned by place_order."),
+        ],
+    ) -> dict[str, Any]:
+        """Cancel an owned order only while its status is still 'placed'."""
+        user_id = get_authenticated_user_id()
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: order_service.cancel_order(
+                    user_id=user_id,
+                    order_id=order_id,
+                    session_factory=session_factory,
+                )
+            )
+        except order_service.OrderLifecycleError as exc:
+            raise ValueError(str(exc)) from exc
+        except Exception as exc:
+            logger.warning("cancel_order failed (%s)", type(exc).__name__)
+            raise RuntimeError("Order cancellation is temporarily unavailable.") from None
         return _serialize_payload(result)

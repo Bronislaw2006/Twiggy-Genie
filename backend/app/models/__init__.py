@@ -14,6 +14,12 @@ from app.models.dish import Dish
 from app.models.cart import Cart
 from app.models.cart_item import CartItem
 from app.models.order_confirmation import OrderConfirmation
+from app.models.order import Order
+from app.models.order_approval import OrderApproval
+from app.models.web_session import WebSession
+from app.models.web_order_preview import WebOrderPreview
+from app.models.auth_pairing_code import AuthPairingCode
+from app.models.auth_rate_limit import AuthRateLimit
 
 __all__ = [
     "User",
@@ -25,4 +31,10 @@ __all__ = [
     "Cart",
     "CartItem",
     "OrderConfirmation",
+    "Order",
+    "OrderApproval",
+    "WebSession",
+    "WebOrderPreview",
+    "AuthPairingCode",
+    "AuthRateLimit",
 ]
