@@ -267,6 +267,7 @@ def _make_cart_db():
         Column("id", UUID(as_uuid=False), primary_key=True),
         Column("web_account_id", UUID(as_uuid=False), nullable=False),
         Column("token_hash", String(64), nullable=False),
+        Column("token_purpose", String(16), nullable=False, default="website"),
         Column("created_at", DateTime(timezone=True), nullable=False, default=now),
         Column("expires_at", DateTime(timezone=True), nullable=False),
     )

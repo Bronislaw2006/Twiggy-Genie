@@ -15,6 +15,10 @@ from app.models.web_session import WebSession
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
+    MCPTokenCreateRequest,
+    MCPTokenCreateResponse,
+    MCPTokenListResponse,
+    MCPTokenMetadata,
     UnlinkAccountRequest,
     PairingCodeRequest,
     PairingCodeResponse,
@@ -35,6 +39,15 @@ from app.services.pairing import (
     PairingCodeUsed,
     create_pairing_code as create_pairing_code_service,
     redeem_pairing_code,
+)
+from app.services.mcp_tokens import (
+    MCPTokenAccountNotFound,
+    MCPTokenNotFound,
+    MCPTokenProfileNotAllowed,
+    MCPTokenProfileRequired,
+    create_website_mcp_token,
+    list_website_mcp_tokens,
+    revoke_website_mcp_token,
 )
 from app.services.rate_limiting import (
     RateLimitExceeded,
@@ -392,6 +405,138 @@ def me(
 ) -> WebAccountResponse:
     response.headers["Cache-Control"] = "no-store"
     return _account_response(account)
+
+
+@router.get("/mcp-tokens", response_model=MCPTokenListResponse)
+def list_mcp_tokens(
+    response: Response,
+    account: WebAccount = Depends(get_current_web_account),
+    db: Session = Depends(get_db),
+) -> MCPTokenListResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        tokens = list_website_mcp_tokens(db, user_id=account.user_id)
+        return MCPTokenListResponse(
+            tokens=[MCPTokenMetadata.model_validate(token) for token in tokens]
+        )
+    except Exception as exc:
+        db.rollback()
+        logger.warning(
+            "website_mcp_token_listing_failed error_type=%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="MCP tokens could not be loaded.",
+        ) from None
+
+
+@router.post(
+    "/mcp-tokens",
+    response_model=MCPTokenCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_mcp_token(
+    payload: MCPTokenCreateRequest,
+    request: Request,
+    response: Response,
+    identity: tuple[WebSession, WebAccount] = Depends(require_browser_csrf),
+    db: Session = Depends(get_db),
+) -> MCPTokenCreateResponse:
+    response.headers["Cache-Control"] = "no-store"
+    _web_session, account = identity
+    _rate_limit(
+        db,
+        request,
+        action="mcp-token-create-ip",
+        maximum=settings.AUTH_RATE_LIMIT_TOKEN_CREATE,
+    )
+    _rate_limit(
+        db,
+        request,
+        action="mcp-token-create-account",
+        maximum=settings.AUTH_RATE_LIMIT_TOKEN_CREATE,
+        identity=str(account.id),
+    )
+    try:
+        created = create_website_mcp_token(
+            db,
+            web_account_id=str(account.id),
+            profile=payload.profile,
+        )
+    except MCPTokenProfileRequired:
+        raise HTTPException(
+            status_code=422,
+            detail="A shopping profile is required to create your MCP identity.",
+        ) from None
+    except MCPTokenProfileNotAllowed:
+        raise HTTPException(
+            status_code=422,
+            detail="A profile can only be provided when creating your MCP identity.",
+        ) from None
+    except MCPTokenAccountNotFound:
+        raise HTTPException(status_code=404, detail="Account not found.") from None
+    except Exception as exc:
+        db.rollback()
+        logger.warning(
+            "website_mcp_token_creation_failed error_type=%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="MCP token could not be created.",
+        ) from None
+
+    return MCPTokenCreateResponse(
+        id=str(created.token.id),
+        created_at=created.token.created_at,
+        expires_at=created.token.expires_at,
+        revoked_at=created.token.revoked_at,
+        token=created.plaintext,
+    )
+
+
+@router.delete(
+    "/mcp-tokens/{token_id}",
+    response_model=MCPTokenMetadata,
+)
+def revoke_mcp_token(
+    token_id: str,
+    request: Request,
+    response: Response,
+    identity: tuple[WebSession, WebAccount] = Depends(require_browser_csrf),
+    db: Session = Depends(get_db),
+) -> MCPTokenMetadata:
+    response.headers["Cache-Control"] = "no-store"
+    _web_session, account = identity
+    _rate_limit(
+        db,
+        request,
+        action="mcp-token-revoke",
+        maximum=settings.AUTH_RATE_LIMIT_TOKEN_CREATE,
+        identity=str(account.id),
+    )
+    if account.user_id is None:
+        raise HTTPException(status_code=404, detail="MCP token not found.")
+    try:
+        token = revoke_website_mcp_token(
+            db,
+            user_id=str(account.user_id),
+            token_id=token_id,
+        )
+    except MCPTokenNotFound:
+        raise HTTPException(status_code=404, detail="MCP token not found.") from None
+    except Exception as exc:
+        db.rollback()
+        logger.warning(
+            "website_mcp_token_revocation_failed error_type=%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="MCP token could not be revoked.",
+        ) from None
+    return MCPTokenMetadata.model_validate(token)
 
 
 async def get_verified_mcp_identity(

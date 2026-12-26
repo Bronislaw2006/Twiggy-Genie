@@ -8,6 +8,13 @@ type Account = {
   linked: boolean;
 };
 
+type MCPTokenMetadata = {
+  id: string;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+type MCPTokenCreated = MCPTokenMetadata & { token: string };
 type ChatMessage = { role: "user" | "model"; content: string };
 type Preview = {
   preview_id: string;
@@ -53,6 +60,14 @@ export default function Home() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [mcpTokens, setMcpTokens] = useState<MCPTokenMetadata[]>([]);
+  const [createdMcpToken, setCreatedMcpToken] = useState<MCPTokenCreated | null>(null);
+  const [tokenError, setTokenError] = useState("");
+  const [tokenBusy, setTokenBusy] = useState(false);
+  const [profileDiet, setProfileDiet] = useState("veg");
+  const [profileCity, setProfileCity] = useState("");
+  const [profileAllergens, setProfileAllergens] = useState("");
+  const [profileBudget, setProfileBudget] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
@@ -69,16 +84,34 @@ export default function Home() {
     setCsrf(result.csrf_token);
   }, []);
 
+  const loadMcpTokens = useCallback(async () => {
+    try {
+      const result = await api<{ tokens: MCPTokenMetadata[] }>("/api/auth/mcp-tokens", {
+        cache: "no-store",
+      });
+      setMcpTokens(result.tokens);
+    } catch (error) {
+      setTokenError(error instanceof Error ? error.message : "Could not load MCP tokens.");
+    }
+  }, []);
+
   const refreshAccount = useCallback(async () => {
     try {
       const current = await api<Account>("/api/auth/me");
       setAccount(current);
       await loadCsrf();
+      if (current.linked) {
+        await loadMcpTokens();
+      } else {
+        setMcpTokens([]);
+      }
     } catch {
       setAccount(null);
       setCsrf("");
+      setMcpTokens([]);
+      setCreatedMcpToken(null);
     }
-  }, [loadCsrf]);
+  }, [loadCsrf, loadMcpTokens]);
 
   function resetOrderingState() {
     setChatMessages([]);
@@ -111,7 +144,11 @@ export default function Home() {
       setAccount(result.account);
       setPassword("");
       resetOrderingState();
+      setCreatedMcpToken(null);
       await loadCsrf();
+      if (result.account.linked) {
+        await loadMcpTokens();
+      }
       setMessage("You are signed in.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not complete the request.");
@@ -130,6 +167,8 @@ export default function Home() {
       });
       setAccount(null);
       setCsrf("");
+      setMcpTokens([]);
+      setCreatedMcpToken(null);
       resetOrderingState();
       setMessage("You are signed out.");
     } catch (error) {
@@ -155,6 +194,12 @@ export default function Home() {
       setCode("");
       resetOrderingState();
       setAccount((current) => current ? { ...current, linked: result.linked } : current);
+      setCreatedMcpToken(null);
+      if (result.linked) {
+        await loadMcpTokens();
+      } else {
+        setMcpTokens([]);
+      }
       setMessage(result.already_linked ? "This account was already linked." : "MCP account linked.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not link the account.");
@@ -178,12 +223,87 @@ export default function Home() {
         body: JSON.stringify({ confirm: true }),
       });
       resetOrderingState();
+      setCreatedMcpToken(null);
       await refreshAccount();
       setMessage("Account unlinked. Your MCP shopping data and order history remain unchanged.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not unlink the account.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function createMcpToken(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!account || !csrf || tokenBusy) return;
+    setTokenBusy(true);
+    setTokenError("");
+    setCreatedMcpToken(null);
+    try {
+      const profile = account.linked
+        ? undefined
+        : {
+            diet: profileDiet,
+            city: profileCity.trim(),
+            allergens: profileAllergens
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean),
+            budget: profileBudget ? Number(profileBudget) : null,
+          };
+      const created = await api<MCPTokenCreated>("/api/auth/mcp-tokens", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf },
+        body: JSON.stringify(profile ? { profile } : {}),
+        cache: "no-store",
+      });
+      setCreatedMcpToken(created);
+      setMcpTokens((current) => [
+        {
+          id: created.id,
+          created_at: created.created_at,
+          expires_at: created.expires_at,
+          revoked_at: created.revoked_at,
+        },
+        ...current,
+      ]);
+      setAccount((current) => current ? { ...current, linked: true } : current);
+      setProfileCity("");
+      setProfileAllergens("");
+      setProfileBudget("");
+    } catch (error) {
+      setTokenError(error instanceof Error ? error.message : "MCP token could not be created.");
+    } finally {
+      setTokenBusy(false);
+    }
+  }
+
+  async function revokeMcpToken(tokenId: string) {
+    if (!csrf || tokenBusy) return;
+    if (!window.confirm("Revoke this MCP token? Clients using it will lose access immediately.")) return;
+    setTokenBusy(true);
+    setTokenError("");
+    try {
+      const revoked = await api<MCPTokenMetadata>(`/api/auth/mcp-tokens/${tokenId}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-Token": csrf },
+        cache: "no-store",
+      });
+      setMcpTokens((current) => current.map((token) => token.id === revoked.id ? revoked : token));
+    } catch (error) {
+      setTokenError(error instanceof Error ? error.message : "MCP token could not be revoked.");
+    } finally {
+      setTokenBusy(false);
+    }
+  }
+
+  async function copyMcpToken() {
+    if (!createdMcpToken) return;
+    try {
+      await navigator.clipboard.writeText(createdMcpToken.token);
+      setMessage("MCP token copied. Store it securely; it cannot be shown again.");
+    } catch {
+      setTokenError("Clipboard access failed. Copy the token from the one-time display.");
     }
   }
 
@@ -343,6 +463,141 @@ export default function Home() {
                     </>
                   )}
                 </div>
+                <section className="mt-6 rounded-2xl border border-ink/10 bg-white p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold">MCP access tokens</h3>
+                      <p className="mt-2 text-sm leading-6 text-ink/65">
+                        Create a 90-day token for your own shopping identity. The secret is shown only after creation.
+                      </p>
+                    </div>
+                    {account.linked && (
+                      <button
+                        className="rounded-xl bg-leaf px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                        disabled={tokenBusy || !csrf}
+                        onClick={() => void createMcpToken()}
+                        type="button"
+                      >
+                        {tokenBusy ? "Creating..." : "Create token"}
+                      </button>
+                    )}
+                  </div>
+
+                  {!account.linked && (
+                    <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={createMcpToken}>
+                      <label className="text-sm font-medium">
+                        Dietary profile
+                        <select
+                          className="mt-1 w-full rounded-xl border border-ink/15 bg-white px-3 py-2.5"
+                          onChange={(event) => setProfileDiet(event.target.value)}
+                          value={profileDiet}
+                        >
+                          <option value="veg">Vegetarian</option>
+                          <option value="jain">Jain</option>
+                          <option value="eggetarian">Eggetarian</option>
+                          <option value="nonveg">Non-vegetarian</option>
+                        </select>
+                      </label>
+                      <label className="text-sm font-medium">
+                        City
+                        <input
+                          className="mt-1 w-full rounded-xl border border-ink/15 px-3 py-2.5"
+                          maxLength={128}
+                          onChange={(event) => setProfileCity(event.target.value)}
+                          required
+                          value={profileCity}
+                        />
+                      </label>
+                      <label className="text-sm font-medium sm:col-span-2">
+                        Allergens to avoid (comma-separated)
+                        <input
+                          className="mt-1 w-full rounded-xl border border-ink/15 px-3 py-2.5"
+                          maxLength={300}
+                          onChange={(event) => setProfileAllergens(event.target.value)}
+                          placeholder="peanut, dairy"
+                          value={profileAllergens}
+                        />
+                      </label>
+                      <label className="text-sm font-medium">
+                        Default budget (INR, optional)
+                        <input
+                          className="mt-1 w-full rounded-xl border border-ink/15 px-3 py-2.5"
+                          min={1}
+                          onChange={(event) => setProfileBudget(event.target.value)}
+                          type="number"
+                          value={profileBudget}
+                        />
+                      </label>
+                      <button
+                        className="self-end rounded-xl bg-leaf px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                        disabled={tokenBusy || !csrf}
+                        type="submit"
+                      >
+                        {tokenBusy ? "Creating..." : "Create identity and token"}
+                      </button>
+                    </form>
+                  )}
+
+                  {createdMcpToken && (
+                    <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                      <p className="text-sm font-semibold text-amber-950">
+                        Copy this token now. It will not be shown again.
+                      </p>
+                      <code className="mt-2 block break-all rounded-lg bg-white p-3 text-xs">
+                        {createdMcpToken.token}
+                      </code>
+                      <div className="mt-3 flex gap-2">
+                        <button
+                          className="rounded-lg bg-leaf px-3 py-2 text-sm font-semibold text-white"
+                          onClick={() => void copyMcpToken()}
+                          type="button"
+                        >
+                          Copy token
+                        </button>
+                        <button
+                          className="rounded-lg border border-ink/15 px-3 py-2 text-sm"
+                          onClick={() => setCreatedMcpToken(null)}
+                          type="button"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {tokenError && (
+                    <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{tokenError}</p>
+                  )}
+
+                  {mcpTokens.length > 0 && (
+                    <ul className="mt-4 divide-y divide-ink/10">
+                      {mcpTokens.map((token) => (
+                        <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm" key={token.id}>
+                          <div>
+                            <p className="font-medium">Created {new Date(token.created_at).toLocaleString()}</p>
+                            <p className="text-ink/60">
+                              {token.revoked_at
+                                ? `Revoked ${new Date(token.revoked_at).toLocaleString()}`
+                                : token.expires_at
+                                  ? `Expires ${new Date(token.expires_at).toLocaleString()}`
+                                  : "No expiry"}
+                            </p>
+                          </div>
+                          {!token.revoked_at && (
+                            <button
+                              className="rounded-lg border border-red-900/20 px-3 py-2 text-red-800 disabled:opacity-50"
+                              disabled={tokenBusy}
+                              onClick={() => void revokeMcpToken(token.id)}
+                              type="button"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
                 {account.linked && (
                   <section className="mt-8 overflow-hidden rounded-2xl border border-ink/10">
                     <div className="border-b border-ink/10 bg-white px-5 py-4">

@@ -1,8 +1,7 @@
 """Bearer token authentication for the Twiggy Genie MCP server.
 
-Validates opaque 64-character hexadecimal evaluation bearer tokens issued by
-``/api/eval/token`` against SHA-256 hashes stored in ``mcp_tokens``, reusing
-the application's existing SQLAlchemy session factory.
+Validates opaque 64-character hexadecimal bearer tokens against SHA-256 hashes
+stored in ``mcp_tokens``, reusing the application's SQLAlchemy session factory.
 
 Security properties:
 - Raw bearer tokens are never stored, returned in ``AccessToken``, or logged.
@@ -27,6 +26,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import _SessionLocal
 from app.models.mcp_token import MCPToken
 from app.models.user import User
@@ -93,6 +93,7 @@ class MCPTokenVerifier(TokenVerifier):
                     MCPToken.user_id,
                     MCPToken.expires_at,
                     MCPToken.revoked_at,
+                    MCPToken.token_purpose,
                     User.id.label("existing_user_id"),
                 )
                 .outerjoin(User, User.id == MCPToken.user_id)
@@ -117,13 +118,17 @@ class MCPTokenVerifier(TokenVerifier):
         if row is None:
             return None
 
-        user_id, expires_at, revoked_at, existing_user_id = row
+        user_id, expires_at, revoked_at, token_purpose, existing_user_id = row
 
         # Reject orphaned tokens whose associated user row does not exist.
         if not user_id or not existing_user_id:
             return None
 
         if revoked_at is not None:
+            return None
+        if token_purpose not in {"legacy", "evaluation", "website"}:
+            return None
+        if settings.APP_ENV == "production" and token_purpose != "website":
             return None
 
         expires_at_epoch: int | None = None

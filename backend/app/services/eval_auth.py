@@ -47,6 +47,7 @@ def create_eval_token(request: EvalTokenRequest, db: Session) -> str:
         id=token_id,
         user_id=user_id,
         token_hash=token_hash,
+        token_purpose="evaluation",
     )
 
     try:

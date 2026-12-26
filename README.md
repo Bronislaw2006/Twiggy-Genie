@@ -127,10 +127,23 @@ that a live Gemini request succeeds.
 
 ### MCP account pairing
 
+Sign in to the website and use **MCP access tokens** to create a token for
+your account. If the account has not been linked to a shopping identity yet,
+provide the requested profile to create your identity and token together. The
+token is shown only once; copy it to a secure password manager or secret store.
+It expires after 90 days and can be revoked from the same website section.
+
 With the backend virtual environment active and from `backend/`, run
 `python -m app.cli pair`. Enter the MCP Bearer token at the hidden prompt,
 then enter the one-time five-minute code in the signed-in website account.
-The CLI never accepts the bearer token as a command-line argument.
+The CLI never accepts the bearer token as a command-line argument. Do not use
+`/api/eval/token` for production account setup; that evaluation endpoint is
+disabled when `APP_ENV=production`.
+
+Before deploying this flow, run `alembic upgrade head` from `backend/` against
+the production database. The migration classifies existing tokens as legacy
+and revokes them, so existing MCP clients must be paired again using newly
+issued website tokens.
 
 ---
 
@@ -145,6 +158,7 @@ Copy `.env.example` to `.env` and populate every value before running the applic
 | `ALLOWED_FRONTEND_ORIGIN` | Exact website origin trusted for browser mutations and website CORS |
 | `CSRF_SIGNING_KEY` | Independent HMAC key for browser CSRF tokens |
 | `AUTH_RATE_LIMIT_KEY` | HMAC key for database-backed auth rate-limit buckets |
+| `AUTH_RATE_LIMIT_TOKEN_CREATE` | Per-window limit for MCP token create and revoke requests |
 | `SESSION_LIFETIME_SECONDS` | Maximum browser-session lifetime |
 | `COOKIE_NAME` / `COOKIE_SECURE_MODE` | Browser session cookie settings |
 | `PASSWORD_MIN_LENGTH` / `PASSWORD_MAX_LENGTH` | Website password length policy |

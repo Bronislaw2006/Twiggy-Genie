@@ -204,6 +204,7 @@ class Settings(BaseSettings):
     AUTH_RATE_LIMIT_LOGIN: int = Field(default=10, ge=1, le=100)
     AUTH_RATE_LIMIT_PAIR_CREATE: int = Field(default=5, ge=1, le=100)
     AUTH_RATE_LIMIT_PAIR_REDEEM: int = Field(default=10, ge=1, le=100)
+    AUTH_RATE_LIMIT_TOKEN_CREATE: int = Field(default=5, ge=1, le=100)
     SESSION_LAST_SEEN_INTERVAL_SECONDS: int = Field(default=300, ge=30, le=3600)
     GEMINI_API_KEY: str = Field(default="", repr=False)
     GEMINI_MODEL: str = "gemini-2.5-flash"

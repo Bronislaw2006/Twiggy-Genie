@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.db.session import get_db
+from app.core.config import settings
 from app.models.mcp_token import MCPToken
 from app.models.user import User
 
@@ -90,6 +91,14 @@ VALID_PAYLOAD = {
 # ---------------------------------------------------------------------------
 
 class TestSuccessfulTokenGeneration:
+    def test_evaluation_token_route_is_disabled_in_production(
+        self, client: TestClient, fake_db: FakeSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "APP_ENV", "production")
+        response = client.post("/api/eval/token", json=VALID_PAYLOAD)
+        assert response.status_code == 404
+        assert fake_db.added == []
+
     def test_returns_200(self, client: TestClient) -> None:
         resp = client.post("/api/eval/token", json=VALID_PAYLOAD)
         assert resp.status_code == 200
@@ -199,6 +208,7 @@ class TestTokenHashStorage:
         plaintext = resp.json()["token"]
         mcp = next(o for o in fake_db.added if isinstance(o, MCPToken))
         assert mcp.token_hash != plaintext
+        assert mcp.token_purpose == "evaluation"
 
     def test_mcp_token_links_to_created_user(
         self, client: TestClient, fake_db: FakeSession

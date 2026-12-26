@@ -98,6 +98,7 @@ def _make_test_db():
         Column("id", UUID(as_uuid=False), primary_key=True),
         Column("user_id", UUID(as_uuid=False), ForeignKey("users.id"), nullable=False),
         Column("token_hash", String(255), unique=True, nullable=False),
+        Column("token_purpose", String(16), nullable=False, default="website"),
         Column("created_at", DateTime(timezone=True), nullable=False, default=now),
         Column("expires_at", DateTime(timezone=True), nullable=True),
         Column("revoked_at", DateTime(timezone=True), nullable=True),

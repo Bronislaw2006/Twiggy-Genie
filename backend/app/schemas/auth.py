@@ -1,6 +1,10 @@
-from pydantic import BaseModel, EmailStr, Field, StrictBool, field_validator
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, field_validator
 
 from app.core.config import settings
+from app.schemas.eval import DietLiteral
 
 
 class RegisterRequest(BaseModel):
@@ -54,6 +58,46 @@ class WebAccountResponse(BaseModel):
     id: str
     email: str
     linked: bool
+
+
+class MCPIdentityProfileRequest(BaseModel):
+    diet: DietLiteral
+    allergens: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list
+    )
+    city: str = Field(min_length=1, max_length=128)
+    budget: int | None = Field(default=None, gt=0)
+
+    @field_validator("city")
+    @classmethod
+    def city_not_blank(cls, value: str) -> str:
+        city = value.strip()
+        if not city:
+            raise ValueError("city must not be blank")
+        return city
+
+
+class MCPTokenCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile: MCPIdentityProfileRequest | None = None
+
+
+class MCPTokenMetadata(BaseModel):
+    id: str
+    created_at: datetime
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class MCPTokenCreateResponse(MCPTokenMetadata):
+    token: str
+
+
+class MCPTokenListResponse(BaseModel):
+    tokens: list[MCPTokenMetadata]
 
 
 class RegisterResponse(BaseModel):

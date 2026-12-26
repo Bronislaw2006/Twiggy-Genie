@@ -49,7 +49,11 @@ def _make_token() -> str:
 
 
 def _make_session_factory(
-    rows_by_hash: dict[str, tuple[str | None, datetime | None, datetime | None, str | None]],
+    rows_by_hash: dict[
+        str,
+        tuple[str | None, datetime | None, datetime | None, str | None]
+        | tuple[str | None, datetime | None, datetime | None, str, str | None],
+    ],
     *,
     raise_exc: Exception | None = None,
 ):
@@ -65,7 +69,10 @@ def _make_session_factory(
             compiled = stmt.compile()
             token_hash = next(iter(compiled.params.values()), None)
             result = MagicMock()
-            result.first.return_value = rows_by_hash.get(token_hash)
+            row = rows_by_hash.get(token_hash)
+            if row is not None and len(row) == 4:
+                row = (*row[:3], "website", row[3])
+            result.first.return_value = row
             return result
 
         session.execute.side_effect = _execute
@@ -211,6 +218,29 @@ class TestMCPTokenVerifier:
         verifier = MCPTokenVerifier(session_factory=factory)
         assert await verifier.verify_token(raw) is None
         factory.sessions[0].close.assert_called_once()
+
+    @pytest.mark.anyio
+    async def test_production_rejects_evaluation_token(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.core.config import settings
+
+        raw = _make_token()
+        user_id = "11111111-1111-4111-8111-111111111111"
+        factory = _make_session_factory(
+            {
+                hash_bearer_token(raw): (
+                    user_id,
+                    datetime.now(timezone.utc) + timedelta(days=1),
+                    None,
+                    "evaluation",
+                    user_id,
+                )
+            }
+        )
+        monkeypatch.setattr(settings, "APP_ENV", "production")
+
+        assert await MCPTokenVerifier(session_factory=factory).verify_token(raw) is None
 
     @pytest.mark.anyio
     async def test_db_error_fails_closed_and_does_not_leak_raw_token(
