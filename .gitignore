@@ -74,3 +74,5 @@ desktop.ini
 *.orig
 data/*.db
 data/*.sqlite
+
+evaluation_25.txt

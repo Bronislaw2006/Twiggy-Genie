@@ -30,6 +30,8 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    text,
+    update,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import sessionmaker
@@ -38,6 +40,7 @@ from sqlalchemy.pool import StaticPool
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from app.mcp.auth import MCP_REQUIRED_SCOPE, hash_bearer_token
 from app.mcp.server import create_mcp_app, create_mcp_server
+from app.models.user import User
 from app.services import restaurant_menu as service
 
 _INIT_PAYLOAD = {
@@ -347,6 +350,37 @@ class TestDietAndAllergenFiltering:
         assert "D0006" not in {d.id for d in resp.dishes}
         assert "D0005" in {d.id for d in resp.dishes}
         assert resp.budget_source == "none"
+
+    @pytest.mark.parametrize(
+        "allergen",
+        ["dairy", "peanut", "tree_nut", "gluten", "soy", "egg", "shellfish"],
+    )
+    def test_menu_excludes_each_declared_allergen(self, test_db, allergen: str) -> None:
+        sf, _ = test_db
+        db = sf()
+        try:
+            db.execute(
+                update(User)
+                .where(User.id == USER_VEG)
+                .values(allergens=[allergen])
+            )
+            db.execute(
+                text("UPDATE dishes SET allergens = :allergens WHERE id = :dish_id"),
+                {
+                    "allergens": json.dumps([allergen]),
+                    "dish_id": "D0001",
+                },
+            )
+            db._real.commit()
+        finally:
+            db.close()
+
+        resp = service.get_menu(
+            user_id=USER_VEG,
+            restaurant_id="R001",
+            session_factory=sf,
+        )
+        assert "D0001" not in {dish.id for dish in resp.dishes}
 
     def test_explicit_maximum_price_overrides_default_budget(self, test_db) -> None:
         sf, _ = test_db

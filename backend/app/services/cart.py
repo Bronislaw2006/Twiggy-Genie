@@ -536,3 +536,187 @@ def view_cart(
                 db.close()
             except Exception as cl_exc:
                 logger.warning("view_cart session close failed (%s)", type(cl_exc).__name__)
+
+def set_cart_item_quantity(
+    *,
+    user_id: str,
+    dish_id: str,
+    quantity: int,
+    session_factory: Callable[[], Session] = _SessionLocal,
+) -> CartResponse:
+    """Set an existing cart item's absolute quantity atomically.
+
+    Unlike add_to_cart, this operation replaces the current quantity rather
+    than incrementing it. It never creates a new cart item.
+    """
+    if not isinstance(dish_id, str) or not dish_id.strip():
+        raise CartValidationError("dish_id must be a non-empty string.")
+    cleaned_dish_id = dish_id.strip()
+
+    try:
+        validated_qty = _validate_int_bounds(
+            quantity,
+            field_name="quantity",
+            min_value=MIN_ITEM_QUANTITY,
+            max_value=MAX_ITEM_QUANTITY,
+        )
+    except Exception as exc:
+        raise CartValidationError(str(exc)) from exc
+
+    db: Session | None = None
+    try:
+        db = session_factory()
+
+        # Match add_to_cart's lock order to serialize all cart mutations.
+        locked_user_id = db.execute(
+            select(User.id).where(User.id == user_id).with_for_update()
+        ).scalar_one_or_none()
+        if locked_user_id is None:
+            raise CartUserNotFoundError("Authenticated user was not found.")
+
+        diet, excluded_allergens, _, _ = _get_user_profile(db, user_id)
+        forbidden_set = set(excluded_allergens)
+
+        dish_row = db.execute(
+            select(
+                Dish.id.label("dish_id"),
+                Dish.name.label("dish_name"),
+                Dish.restaurant_id,
+                Dish.veg_type,
+                Dish.jain_friendly,
+                Dish.allergens,
+                Restaurant.id.label("rest_id"),
+                Restaurant.name.label("rest_name"),
+                Restaurant.city.label("rest_city"),
+                Restaurant.cuisine.label("rest_cuisine"),
+                Restaurant.is_open.label("rest_is_open"),
+            )
+            .join(Restaurant, Restaurant.id == Dish.restaurant_id)
+            .where(Dish.id == cleaned_dish_id)
+        ).mappings().first()
+
+        if dish_row is None:
+            raise DishNotFoundError(f"Dish '{cleaned_dish_id}' was not found.")
+
+        if not bool(dish_row["rest_is_open"]):
+            raise RestaurantClosedError(
+                f"Restaurant '{dish_row['rest_name']}' ({dish_row['rest_id']}) "
+                "is currently closed and does not accept orders."
+            )
+
+        if diet == "jain":
+            if dish_row["veg_type"] != "veg" or not bool(dish_row["jain_friendly"]):
+                raise DietaryViolationError(
+                    f"Dish '{dish_row['dish_name']}' is not Jain-friendly."
+                )
+        elif diet in _DIET_ALLOWED_VEG_TYPES:
+            if dish_row["veg_type"] not in _DIET_ALLOWED_VEG_TYPES[diet]:
+                raise DietaryViolationError(
+                    f"Dish '{dish_row['dish_name']}' ({dish_row['veg_type']}) "
+                    f"violates your '{diet}' diet."
+                )
+        else:
+            raise CartValidationError(f"Unsupported diet profile: {diet!r}.")
+
+        if _has_forbidden_allergen(dish_row["allergens"], forbidden_set):
+            matched = sorted(
+                {
+                    allergen.strip().lower()
+                    for allergen in (dish_row["allergens"] or [])
+                    if isinstance(allergen, str)
+                    and allergen.strip().lower() in forbidden_set
+                }
+            )
+            raise AllergenViolationError(
+                f"Dish '{dish_row['dish_name']}' contains excluded allergen(s): "
+                f"{', '.join(matched)}."
+            )
+
+        cart = db.execute(
+            select(Cart)
+            .where(Cart.user_id == user_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+
+        if cart is None or cart.restaurant_id != dish_row["rest_id"]:
+            raise CartValidationError(
+                "The requested dish is not in your current cart."
+            )
+
+        item = db.execute(
+            select(CartItem)
+            .where(
+                CartItem.cart_id == cart.id,
+                CartItem.dish_id == cleaned_dish_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+
+        if item is None:
+            raise CartValidationError(
+                f"'{dish_row['dish_name']}' is not currently in your cart."
+            )
+
+        previous_quantity = int(item.quantity)
+        item.quantity = validated_qty
+        cart.updated_at = func.now()
+
+        # Any absolute quantity change invalidates outstanding previews.
+        db.execute(
+            delete(OrderConfirmation).where(
+                OrderConfirmation.user_id == user_id,
+                OrderConfirmation.cart_id == cart.id,
+                OrderConfirmation.used_at.is_(None),
+            )
+        )
+        db.flush()
+
+        restaurant_info = {
+            "id": dish_row["rest_id"],
+            "name": dish_row["rest_name"],
+            "city": dish_row["rest_city"],
+            "cuisine": dish_row["rest_cuisine"],
+            "is_open": dish_row["rest_is_open"],
+        }
+        response = _build_cart_response(
+            db,
+            cart_id=cart.id,
+            restaurant_row=restaurant_info,
+            diet=diet,
+            forbidden_allergens=forbidden_set,
+            message=(
+                f"Set '{dish_row['dish_name']}' quantity from "
+                f"{previous_quantity} to {validated_qty}."
+            ),
+        )
+        db.commit()
+        return response
+
+    except CartError:
+        if db is not None:
+            try:
+                db.rollback()
+            except Exception as rb_exc:
+                logger.warning("Cart rollback failed (%s)", type(rb_exc).__name__)
+        raise
+    except SQLAlchemyError as exc:
+        if db is not None:
+            try:
+                db.rollback()
+            except Exception as rb_exc:
+                logger.warning("Cart rollback failed (%s)", type(rb_exc).__name__)
+        logger.warning("set_cart_item_quantity database error (%s)", type(exc).__name__)
+        raise
+    except Exception:
+        if db is not None:
+            try:
+                db.rollback()
+            except Exception as rb_exc:
+                logger.warning("Cart rollback failed (%s)", type(rb_exc).__name__)
+        raise
+    finally:
+        if db is not None:
+            try:
+                db.close()
+            except Exception as cl_exc:
+                logger.warning("Cart session close failed (%s)", type(cl_exc).__name__)

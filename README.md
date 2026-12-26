@@ -173,7 +173,8 @@ official dataset into a dedicated database whose name contains `test` or
 python -m app.evaluation.run --limit 25
 ```
 
-The runner reports per-intent checks, failures, tool-call counts, and latency.
+The runner reports per-intent checks, missing evaluation evidence, failures,
+tool-call counts, and latency.
 It refuses non-local or non-test databases and limits the run to 25–40 official
 intents. It is a live model evaluation, not a unit test; model responses,
 latency, and success rates can vary. Conversation history is held in browser
