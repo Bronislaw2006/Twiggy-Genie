@@ -113,9 +113,15 @@ dataset first.
 cd frontend
 npm install
 # PowerShell: Copy-Item .env.example .env.local
-# Then set NEXT_PUBLIC_API_BASE_URL in .env.local.
+# BACKEND_API_ORIGIN defaults to http://localhost:8000 for local development.
 npm run dev
 ```
+
+The frontend sends browser API requests to same-origin `/api/...` paths.
+Next.js proxies those paths to `BACKEND_API_ORIGIN`; set that variable to the
+Render API origin in Vercel production settings. Do not set
+`NEXT_PUBLIC_API_BASE_URL` in Vercel. The proxy covers `/api/*` only; MCP
+clients continue connecting directly to the backend's `MCP_PUBLIC_URL`.
 
 ### Gemini configuration
 
@@ -167,7 +173,7 @@ Copy `.env.example` to `.env` and populate every value before running the applic
 | `MCP_ALLOWED_ORIGINS` | Browser origins allowed on `/mcp`, separate from website CORS |
 | `GEMINI_API_KEY` | Server-side key for the Google GenAI SDK |
 | `GEMINI_MODEL` | Gemini model name used by the backend agent |
-| `NEXT_PUBLIC_API_BASE_URL` | Backend URL used by the frontend |
+| `BACKEND_API_ORIGIN` | Server-side backend origin used by the Next.js `/api/*` rewrite; local default is `http://localhost:8000` |
 
 Production requires independent high-entropy `CSRF_SIGNING_KEY` and
 `AUTH_RATE_LIMIT_KEY` values (at least 32 characters), a `__Host-` session
