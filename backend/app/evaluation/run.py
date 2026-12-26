@@ -81,6 +81,10 @@ def _safe_diagnostic_value(value, depth: int = 0):
         "api_key",
         "password",
         "secret",
+        "email",
+        "phone",
+        "address",
+        "delivery_address",
     }
 
     if isinstance(value, dict):
@@ -560,6 +564,9 @@ def _diagnostic_tool_calls(result) -> list[dict]:
         {
             "name": tool.name,
             "summary": _safe_diagnostic_value(tool.summary),
+            "arguments": _safe_diagnostic_value(
+                getattr(tool, "arguments", {})
+            ),
             "data": _safe_diagnostic_value(tool.data),
         }
         for tool in result.tool_calls

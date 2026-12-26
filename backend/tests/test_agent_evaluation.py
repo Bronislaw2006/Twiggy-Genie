@@ -879,6 +879,37 @@ def test_safe_diagnostic_value_still_redacts_uuid_inside_text() -> None:
         evaluation._safe_diagnostic_value(value)
     )
 
+def test_diagnostic_tool_calls_preserves_safe_arguments_and_redacts_secrets() -> None:
+    result = SimpleNamespace(
+        tool_calls=[
+            SimpleNamespace(
+                name="add_to_cart",
+                summary="Cart updated.",
+                arguments={
+                    "dish_id": "D1696",
+                    "quantity": 2,
+                    "access_token": "secret-token",
+                    "email": "test@example.com",
+                },
+                data={"message": "Cart updated."},
+            )
+        ]
+    )
+
+    diagnostic = evaluation._diagnostic_tool_calls(result)
+
+    assert diagnostic == [
+        {
+            "name": "add_to_cart",
+            "summary": "Cart updated.",
+            "arguments": {
+                "dish_id": "D1696",
+                "quantity": 2,
+            },
+            "data": {"message": "Cart updated."},
+        }
+    ]
+
 
 def test_validated_intents_rejects_insufficient_official_scenarios(monkeypatch, tmp_path) -> None:
     path = tmp_path / "intents.json"

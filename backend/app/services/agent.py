@@ -862,7 +862,11 @@ def run_agent_turn(
     completed_discovery_requests: set[tuple[str, str]] = set()
     failed_discovery_attempts: dict[tuple[str, str], int] = {}
 
-    def record_tool_result(name: str, data: dict[str, Any]) -> str:
+    def record_tool_result(
+        name: str,
+        data: dict[str, Any],
+        arguments: dict[str, Any] | None = None,
+    ) -> str:
         nonlocal cart_needs_review
         nonlocal cart_verification_attempted
         nonlocal cart_verified
@@ -874,6 +878,7 @@ def run_agent_turn(
                 name=name,
                 summary=_summary(name, data),
                 data=data,
+                arguments=arguments or {},
             )
         )
         verified_dish_ids.update(_verified_dish_ids(name, data))
@@ -928,7 +933,7 @@ def run_agent_turn(
             web_session_id=web_session_id,
             session_factory=session_factory,
         )
-        record_tool_result("view_cart", initial_cart_data)
+        record_tool_result("view_cart", initial_cart_data, {})
         if (
             "error" not in initial_cart_data
             and isinstance(initial_cart_data.get("items"), list)
@@ -1024,6 +1029,7 @@ def run_agent_turn(
                 model_calls_received += 1
                 name = function_call.name or ""
                 arguments = dict(function_call.args or {})
+                recorded_arguments = arguments
 
                 logger.info(
                     "agent_tool_call_received tool_name=%s "
@@ -1185,6 +1191,7 @@ def run_agent_turn(
                                 **arguments,
                                 "quantity": absolute_quantity_target,
                             }
+                    recorded_arguments = tool_arguments
                     if execution_name in {
                         "add_to_cart",
                         "set_cart_item_quantity",
@@ -1249,7 +1256,11 @@ def run_agent_turn(
                 result_name = (
                     execution_name if name == "add_to_cart" else name
                 )
-                encoded = record_tool_result(result_name, data)
+                encoded = record_tool_result(
+                    result_name,
+                    data,
+                    recorded_arguments,
+                )
 
                 response_parts.append(
                     types.Part.from_function_response(
@@ -1275,7 +1286,7 @@ def run_agent_turn(
                         web_session_id=web_session_id,
                         session_factory=session_factory,
                     )
-                    encoded = record_tool_result("view_cart", data)
+                    encoded = record_tool_result("view_cart", data, {})
                     automatic_tool_results.append(
                         {"tool": "view_cart", "result": encoded}
                     )
@@ -1294,7 +1305,7 @@ def run_agent_turn(
                         web_session_id=web_session_id,
                         session_factory=session_factory,
                     )
-                    encoded = record_tool_result("preview_order", data)
+                    encoded = record_tool_result("preview_order", data, {})
                     automatic_tool_results.append(
                         {"tool": "preview_order", "result": encoded}
                     )

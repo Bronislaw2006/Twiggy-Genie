@@ -37,6 +37,7 @@ class AgentToolResult(BaseModel):
     name: str
     summary: str
     data: dict
+    arguments: dict = Field(default_factory=dict)
 
 
 class AgentChatResponse(BaseModel):
