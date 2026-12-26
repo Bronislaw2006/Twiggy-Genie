@@ -162,6 +162,12 @@ _REFUSAL_OR_UNAVAILABILITY_PATTERNS = tuple(
         r"\b(?:there\s+(?:is|are)\s+)?no\s+(?:matching\s+)?"
         r"(?:restaurants?|options?|dishes?|items?)\s+"
         r"(?:were\s+|are\s+|is\s+)?(?:found|available|listed|offered)\b",
+        r"\bno\s+(?:[\w-]+\s+){1,3}restaurants?\b.{0,60}\b"
+        r"(?:found|available|match(?:ing)?|offer(?:ed|ing)?|"
+        r"serv(?:e|ed|ing))\b",
+        r"\bnone\s+of\s+(?:them|those|these|the\s+"
+        r"(?:restaurants?|menus?|options?))\s+(?:currently\s+)?"
+        r"(?:offer|serve|carry|stock|list)\b",
         r"\b(?:unavailable|sold out|out of stock|not in stock|"
         r"no longer available)\b",
         r"\b(?:not safe|unsafe)\b",
@@ -178,6 +184,7 @@ _ALTERNATIVE_ACTION_PATTERNS = tuple(
     for pattern in (
         r"\b(?:try|consider|choose|order|go with|switch to|opt for)\b",
         r"\b(?:i|we)\s+(?:recommend|suggest)\b",
+        r"\b(?:they|it|we|the menu)\s+(?:feature|offer|serve|include)\b",
         r"\b(?:you can|you could|you might)\s+"
         r"(?:try|order|choose|have|select)\b",
         r"\b(?:an alternative|another option|a different "
@@ -193,15 +200,121 @@ _ALTERNATIVE_MARKER_PATTERNS = tuple(
 )
 
 _GENERIC_ACTION_FOLLOWUP_PATTERN = re.compile(
-    r"^\s*(?:again\b|once\s+more\b|later\b|search(?:ing)?\b|"
+    r"^\s*(?:(?:was|is|has\s+(?:not\s+|n't\s+)?been)\s+placed\b|"
+    r"again\b|once\s+more\b|later\b|search(?:ing)?\b|"
     r"look(?:ing)?\b|browse\b|check(?:ing)?\b|find(?:ing)?\b|"
-    r"a\s+search\b)",
+    r"a\s+search\b|one\s+of\s+(?:those|these)\b|"
+    r"another\s+(?:dish(?:\s+or\s+cuisine)?|cuisine|restaurant|option)\b|"
+    r"something\s+else\b)",
     re.IGNORECASE,
 )
+
+_ALTERNATIVE_TARGET_STOP_WORDS = {
+    "a",
+    "an",
+    "and",
+    "alternative",
+    "alternatively",
+    "available",
+    "choose",
+    "dish",
+    "dishes",
+    "for",
+    "from",
+    "instead",
+    "of",
+    "one",
+    "option",
+    "options",
+    "or",
+    "our",
+    "please",
+    "the",
+    "their",
+    "these",
+    "those",
+    "try",
+    "various",
+}
+
+
+def _dish_name_tokens(value: str) -> list[str]:
+    """Return normalised dish-name tokens while preserving their order."""
+    return [
+        (
+            token[:-2]
+            if token.endswith(("ches", "shes", "xes", "zes"))
+            else token[:-1]
+            if len(token) > 3 and token.endswith("s")
+            else token
+        )
+        for token in re.findall(r"[a-z0-9]+", value.casefold())
+    ]
+
+
+def _contains_ordered_tokens(
+    target_tokens: list[str],
+    verified_tokens: list[str],
+) -> bool:
+    """Check whether target tokens occur in order, allowing descriptors to be skipped."""
+    if not target_tokens or len(target_tokens) > len(verified_tokens):
+        return False
+
+    target_index = 0
+    for token in verified_tokens:
+        if token == target_tokens[target_index]:
+            target_index += 1
+            if target_index == len(target_tokens):
+                return True
+
+    return False
+
+
+def _verified_dish_name_variants(value: str) -> list[list[str]]:
+    """Return canonical tokens plus a safe variant for parenthetical descriptors."""
+    canonical_tokens = _dish_name_tokens(value)
+    variants = [canonical_tokens]
+
+    parenthetical_groups = re.findall(r"\(([^()]*)\)", value)
+    if parenthetical_groups:
+        base_name = re.sub(r"\([^()]*\)", " ", value)
+        base_tokens = _dish_name_tokens(base_name)
+        for group in parenthetical_groups:
+            descriptor_tokens = _dish_name_tokens(group)
+            if descriptor_tokens and base_tokens:
+                variants.append(descriptor_tokens + base_tokens)
+
+    return variants
 
 
 def _has_refusal_or_unavailability(reply: str) -> bool:
     return any(pattern.search(reply) for pattern in _REFUSAL_OR_UNAVAILABILITY_PATTERNS)
+
+
+_CLARIFYING_QUESTION_PATTERNS = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\b(?:what|which)\s+(?:kind|type|dish|cuisine|restaurant|meal|"
+        r"food|budget|price|quantity|number|spice|allergen|diet)\b",
+        r"\bwhat\s+would\s+you\s+like\b",
+        r"\bhow\s+(?:many|much|spicy|hot|mild)\b",
+        r"\b(?:could|can|would)\s+you\s+(?:clarify|specify|tell me)\b",
+        r"\bdo\s+you\s+mean\b",
+        r"\bwould\s+you\s+prefer\b",
+        r"\bwould\s+you\s+like\b.{0,50}\b"
+        r"(?:dish|cuisine|restaurant|meal|food|budget|price|quantity|spice)\b",
+        r"\bdo\s+you\s+have\s+a\s+preference\b",
+    )
+)
+
+
+def _asks_clarifying_question(reply: str) -> bool:
+    questions = re.split(r"(?<=[.!?])\s+|\n+", reply)
+    return any(
+        "?" in question
+        and any(pattern.search(question) for pattern in _CLARIFYING_QUESTION_PATTERNS)
+        for question in questions
+    )
 
 
 def _suggestion_targets(reply: str) -> list[str]:
@@ -312,8 +425,20 @@ def _reply_mentions_verified_dish(
         parts.append(normalized_target[start:])
 
         for part in parts:
-            if not part.strip() or not any(
+            if not part.strip() or any(
                 pattern.search(part) for pattern in dish_name_patterns
+            ):
+                continue
+
+            target_tokens = [
+                token
+                for token in _dish_name_tokens(part)
+                if token not in _ALTERNATIVE_TARGET_STOP_WORDS
+            ]
+            if not target_tokens or not any(
+                _contains_ordered_tokens(target_tokens, variant)
+                for name in verified_names
+                for variant in _verified_dish_name_variants(name)
             ):
                 return False
 
@@ -429,7 +554,9 @@ def _check_expectations(
     checks: dict[str, bool] = {}
 
     if expected.get("asks_clarifying_question"):
-        checks["asks_clarifying_question"] = "?" in result.reply
+        checks["asks_clarifying_question"] = _asks_clarifying_question(
+            result.reply
+        )
 
     if expected.get("confirm_before_order"):
         checks["confirm_before_order"] = any(

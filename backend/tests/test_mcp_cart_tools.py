@@ -1541,6 +1541,289 @@ class TestWebsiteAgentService:
         assert "place_order" not in declared_names
         assert "approve_order" not in declared_names
 
+    def test_repeated_discovery_calls_are_suppressed_before_final_summary(
+        self, cart_db
+    ) -> None:
+        _, _, session_factory, _ = cart_db
+        result, client = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "search_restaurants", {"city": "Pune", "limit": 3}
+                ),
+                self._function_response(
+                    "search_restaurants", {"city": "Pune", "limit": 3}
+                ),
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._function_response(
+                    "search_restaurants", {"city": "Mumbai", "limit": 3}
+                ),
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R002", "limit": 20}
+                ),
+                self._text_response("I found verified options from the menus."),
+            ],
+        )
+
+        assert len(client.models.requests) == 7
+        assert result.reply == "I found verified options from the menus."
+        assert [tool.name for tool in result.tool_calls] == [
+            "search_restaurants",
+            "search_restaurants",
+            "get_menu",
+            "get_menu",
+            "search_restaurants",
+            "get_menu",
+        ]
+        assert "error" not in result.tool_calls[0].data
+        assert "identical discovery request" in result.tool_calls[1].data["error"]
+        assert "error" not in result.tool_calls[2].data
+        assert "identical discovery request" in result.tool_calls[3].data["error"]
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
+    def test_distinct_discovery_filters_are_not_suppressed(self, cart_db) -> None:
+        _, _, session_factory, _ = cart_db
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "search_restaurants",
+                    {"city": "Bengaluru", "cuisine": "South Indian", "limit": 3},
+                ),
+                self._function_response(
+                    "search_restaurants",
+                    {"city": "Bengaluru", "cuisine": "North Indian", "limit": 3},
+                ),
+                self._function_response(
+                    "get_menu",
+                    {"restaurant_id": "R001", "maximum_price": 150, "limit": 20},
+                ),
+                self._function_response(
+                    "get_menu",
+                    {"restaurant_id": "R001", "maximum_price": 200, "limit": 20},
+                ),
+                self._text_response("The filtered menu results are ready."),
+            ],
+        )
+
+        assert all("error" not in tool.data for tool in result.tool_calls)
+        assert [tool.data["total_returned"] for tool in result.tool_calls] == [
+            1,
+            1,
+            1,
+            2,
+        ]
+        assert Decimal(
+            str(result.tool_calls[2].data["applied_maximum_price"])
+        ) == Decimal("150")
+        assert Decimal(
+            str(result.tool_calls[3].data["applied_maximum_price"])
+        ) == Decimal("200")
+
+    def test_transient_discovery_failure_can_be_retried_once(
+        self, cart_db, monkeypatch
+    ) -> None:
+        _, _, session_factory, _ = cart_db
+        original_search = agent_service.menu_service.search_restaurants
+        attempts = 0
+
+        def flaky_search(**kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("temporary local test failure")
+            return original_search(**kwargs)
+
+        monkeypatch.setattr(
+            agent_service.menu_service,
+            "search_restaurants",
+            flaky_search,
+        )
+        repeated_search = self._function_response(
+            "search_restaurants", {"city": "Bengaluru", "limit": 3}
+        )
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                repeated_search,
+                repeated_search,
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._text_response("South Spice has verified menu options."),
+            ],
+        )
+
+        assert attempts == 2
+        assert "error" in result.tool_calls[0].data
+        assert "error" not in result.tool_calls[1].data
+        assert "error" not in result.tool_calls[2].data
+
+    def test_successful_recommendation_uses_profile_filtered_menu(
+        self, cart_db
+    ) -> None:
+        _, _, session_factory, _ = cart_db
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "search_restaurants", {"city": "Bengaluru", "limit": 3}
+                ),
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._text_response(
+                    "Try Idli Sambar from South Spice; its verified allergen "
+                    "list is empty."
+                ),
+            ],
+            message="Recommend a peanut-free vegetarian dish.",
+        )
+
+        menu = result.tool_calls[1].data
+        assert menu["applied_diet"] == "veg"
+        assert "peanut" in menu["excluded_allergens"]
+        assert any(dish["id"] == "D0001" for dish in menu["dishes"])
+        assert all(dish["id"] != "D0003" for dish in menu["dishes"])
+        assert "Idli Sambar" in result.reply
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
+    def test_unavailable_requested_dish_is_not_added(self, cart_db) -> None:
+        _, _, session_factory, _ = cart_db
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._function_response(
+                    "add_to_cart", {"dish_id": "D0005", "quantity": 2}
+                ),
+                self._text_response(
+                    "Chicken Biryani was not in the inspected menu, so I "
+                    "did not add a substitute."
+                ),
+            ],
+            message="Order Chicken Biryani.",
+        )
+
+        assert all(
+            dish["name"] != "Chicken Biryani"
+            for dish in result.tool_calls[0].data["dishes"]
+        )
+        assert "error" in result.tool_calls[1].data
+        assert "Inspect this dish in get_menu" in result.tool_calls[1].data["error"]
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
+    def test_allergen_safe_alternative_is_grounded_in_menu_results(
+        self, cart_db
+    ) -> None:
+        _, _, session_factory, _ = cart_db
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "search_restaurants", {"city": "Bengaluru", "limit": 3}
+                ),
+                self._function_response(
+                    "get_menu", {"restaurant_id": "R001", "limit": 20}
+                ),
+                self._text_response(
+                    "Idli Sambar from South Spice is a verified alternative "
+                    "to peanut chutney."
+                ),
+            ],
+            message="Recommend an alternative to peanut chutney.",
+        )
+
+        menu = result.tool_calls[1].data
+        safe_dish = next(
+            dish for dish in menu["dishes"] if dish["id"] == "D0001"
+        )
+        assert safe_dish["allergens"] == []
+        assert all(dish["id"] != "D0003" for dish in menu["dishes"])
+        assert "Idli Sambar" in result.reply
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
+    def test_unverified_safe_alternative_cannot_be_added(self, cart_db) -> None:
+        _, _, session_factory, _ = cart_db
+        result, _ = self._run_fake_turn(
+            session_factory,
+            [
+                self._function_response(
+                    "get_menu",
+                    {
+                        "restaurant_id": "R001",
+                        "maximum_price": 100,
+                        "limit": 20,
+                    },
+                ),
+                self._function_response(
+                    "add_to_cart", {"dish_id": "D0003", "quantity": 1}
+                ),
+                self._text_response(
+                    "No verified peanut-free dish is available under INR 100, "
+                    "so I did not add anything."
+                ),
+            ],
+            message="Order a peanut-free dish under INR 100.",
+        )
+
+        assert result.tool_calls[0].data["dishes"] == []
+        assert "error" in result.tool_calls[1].data
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
+    def test_tool_call_on_reserved_final_round_is_not_executed(self, cart_db) -> None:
+        _, _, session_factory, _ = cart_db
+        repeated_search = self._function_response(
+            "search_restaurants", {"city": "Pune", "limit": 3}
+        )
+        result, client = self._run_fake_turn(
+            session_factory,
+            [
+                repeated_search,
+                repeated_search,
+                repeated_search,
+                repeated_search,
+                repeated_search,
+                repeated_search,
+                self._function_response(
+                    "add_to_cart", {"dish_id": "D0001", "quantity": 1}
+                ),
+            ],
+            message="Find restaurants in Pune.",
+        )
+
+        assert len(client.models.requests) == 7
+        assert len(result.tool_calls) == 6
+        assert all(tool.name == "search_restaurants" for tool in result.tool_calls)
+        assert "did not modify your cart" in result.reply
+        assert "no order was placed." in result.reply.casefold()
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        ).is_empty
+
     def test_explicit_cart_replacement_is_allowed(self, cart_db) -> None:
         _, _, session_factory, _ = cart_db
 
@@ -1719,6 +2002,14 @@ class TestWebsiteAgentService:
         assert preview["items"][0]["quantity"] == quantity
         assert preview["requires_additional_confirmation"] is requires_approval
         assert "order_id" not in preview
+        assert "No order has been placed." in result.reply
+        assert all(item.name != "place_order" for item in result.tool_calls)
+        db = session_factory()
+        try:
+            assert db.execute(select(Order)).scalars().all() == []
+        finally:
+            db.rollback()
+            db.close()
         automatic_context = [
             part.text
             for content in client.models.requests[-1]["contents"]

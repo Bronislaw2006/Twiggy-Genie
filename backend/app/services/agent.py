@@ -36,7 +36,8 @@ from app.services import restaurant_menu as menu_service
 
 logger = logging.getLogger(__name__)
 
-MAX_MODEL_ROUNDS = 6
+MAX_MODEL_ROUNDS = 7
+MAX_TOOL_ROUNDS = 6
 MAX_TOOL_CALLS = 8
 MAX_TOOL_RESULT_CHARS = 12000
 _GEMINI_REQUEST_LOCK = threading.Lock()
@@ -63,6 +64,22 @@ def _pace_gemini_request() -> None:
 
         _LAST_GEMINI_REQUEST_AT = time.monotonic()
 
+
+def _round_limit_reply(cart_mutation_attempted: bool) -> str:
+    if cart_mutation_attempted:
+        return (
+            "I couldn't complete this request within the safe assistant "
+            "turn limit. A cart change may have succeeded, so check your "
+            "cart before retrying. No order was placed."
+        )
+
+    return (
+        "I couldn't complete this request within the safe assistant turn "
+        "limit. I did not modify your cart, and no order was placed. "
+        "Please refine the request or try again."
+    )
+
+
 SYSTEM_INSTRUCTION = """You are Twiggy Genie, a careful food-ordering assistant.
 
 Use the provided tools for restaurant, menu, cart, preview, and order facts.
@@ -82,6 +99,13 @@ IMPORTANT DIETARY SEARCH RULES:
   from a dish name, cuisine, or restaurant description.
 - If no suitable dishes are returned, explain that clearly rather than
   inventing alternatives.
+- For every food alternative you recommend, give the exact dish name and
+  restaurant from get_menu, and verify its actual allergen and diet metadata.
+  Do not imply an alternative is safe from its name or category alone.
+- If the requested restaurant or food is unavailable, state what was not
+  found in the results you checked. Ask before broadening the search or
+  switching cuisines; do not name alternative restaurants before the user
+  agrees to broaden the search.
 
 MENU RESPONSE RULES:
 - For a complete menu, call get_menu with limit 20.
@@ -90,6 +114,22 @@ MENU RESPONSE RULES:
 - If the backend returns fewer dishes than requested, report the actual number.
 - Do not call get_menu repeatedly for the same restaurant unless the user
   requests another filter or more results.
+- Apply explicit price ceilings and spice requirements to get_menu filters.
+- For a qualitative request such as "spicy", compare the returned
+  spice_level values and choose the strongest match that satisfies all
+  explicit diet, allergen, price, and quantity constraints.
+- Do not promise a delivery time when search_restaurants reports that ETA
+  cannot be estimated from the saved delivery coordinates.
+- Do not repeat an unchanged restaurant search or menu request. Refine a
+  search only when its result provides a concrete reason to do so.
+- Make at most one initial restaurant search and one refined search after
+  zero relevant results. After a successful search, use its returned
+  restaurants instead of searching again for a different ranking.
+- If a discovery tool reports a temporary error, retry that exact request
+  at most once; do not loop on repeated errors.
+- Base availability statements on the results actually inspected. Say
+  "not found in the checked menus" rather than claiming an item is
+  unavailable everywhere.
 - After a successful menu result, answer directly for a discovery request;
   continue the cart and preview workflow when the user requested an order.
 - Do not make unnecessary additional tool calls.
@@ -108,10 +148,15 @@ ORDERING RULES:
   "get me", "I'll have", or a direct request to buy food.
 - A direct food request with a quantity, such as "chicken biryani for two",
   is an explicit ordering request, not merely a discovery request.
+- Ask what the user wants before searching when the request is purely
+  subjective, such as "something nice", without a dish, meal, or cuisine.
 - For an explicit order, inspect the actual menu before adding anything.
 - If multiple eligible dishes match the requested food, select the
   highest-rated matching dish from the inspected menu. If ratings tie,
   select the lower-priced dish. Do not select a different food category.
+- For a direct order by meal category or preference, choose one best-matching
+  eligible menu dish and continue the cart/preview workflow. Do not return
+  only a list of options when the request is clear enough to act on.
 - Interpret phrases such as "for two" as quantity 2, unless the context
   clearly indicates otherwise.
 - If no suitable matching dish exists, explain that and do not add anything.
@@ -813,6 +858,9 @@ def run_agent_turn(
         history,
     )
     cart_mutation_succeeded = False
+    cart_mutation_attempted = False
+    completed_discovery_requests: set[tuple[str, str]] = set()
+    failed_discovery_attempts: dict[tuple[str, str], int] = {}
 
     def record_tool_result(name: str, data: dict[str, Any]) -> str:
         nonlocal cart_needs_review
@@ -949,6 +997,19 @@ def run_agent_turn(
                     tool_calls=tool_results,
                 )
 
+            if round_number >= MAX_TOOL_ROUNDS:
+                logger.warning(
+                    "agent_tool_round_limit_reached "
+                    "rounds=%d tool_calls=%d cart_mutation_attempted=%s",
+                    MAX_TOOL_ROUNDS,
+                    calls_made,
+                    cart_mutation_attempted,
+                )
+                return AgentChatResponse(
+                    reply=_round_limit_reply(cart_mutation_attempted),
+                    tool_calls=tool_results,
+                )
+
             if (
                 response.candidates
                 and getattr(response.candidates[0], "content", None)
@@ -973,6 +1034,11 @@ def run_agent_turn(
 
                 execution_name = name
                 reserve_after_call = 0
+                discovery_request_key = (
+                    (name, json.dumps(arguments, sort_keys=True, default=str))
+                    if name in {"search_restaurants", "get_menu"}
+                    else None
+                )
                 if name == "add_to_cart":
                     reserve_after_call = 2
                 elif cart_needs_review:
@@ -1016,6 +1082,31 @@ def run_agent_turn(
                         "error": (
                             "A cart preview was already attempted this turn; "
                             "use its result instead of repeating it."
+                        )
+                    }
+                elif (
+                    discovery_request_key is not None
+                    and discovery_request_key in completed_discovery_requests
+                ):
+                    calls_made += 1
+                    data = {
+                        "error": (
+                            "This identical discovery request already "
+                            "succeeded. Use its result or refine the filters."
+                        )
+                    }
+                elif (
+                    discovery_request_key is not None
+                    and failed_discovery_attempts.get(
+                        discovery_request_key, 0
+                    ) >= 2
+                ):
+                    calls_made += 1
+                    data = {
+                        "error": (
+                            "This discovery request failed twice. Change "
+                            "the filters or report that discovery is "
+                            "temporarily unavailable."
                         )
                     }
                 elif name in {"add_to_cart", "set_cart_item_quantity"} and cart_mutation_succeeded:
@@ -1094,6 +1185,11 @@ def run_agent_turn(
                                 **arguments,
                                 "quantity": absolute_quantity_target,
                             }
+                    if execution_name in {
+                        "add_to_cart",
+                        "set_cart_item_quantity",
+                    }:
+                        cart_mutation_attempted = True
                     try:
                         data = _execute_tool(
                             name=execution_name,
@@ -1137,6 +1233,18 @@ def run_agent_turn(
                                 "Do not repeat it unless the user asks."
                             )
                         }
+
+                    if discovery_request_key is not None:
+                        if "error" in data:
+                            failed_discovery_attempts[
+                                discovery_request_key
+                            ] = failed_discovery_attempts.get(
+                                discovery_request_key, 0
+                            ) + 1
+                        else:
+                            completed_discovery_requests.add(
+                                discovery_request_key
+                            )
 
                 result_name = (
                     execution_name if name == "add_to_cart" else name
@@ -1268,12 +1376,7 @@ def run_agent_turn(
         )
 
         return AgentChatResponse(
-            reply=(
-                "I retrieved some results, but couldn't finish "
-                "formatting the response. Please check your cart before "
-                "retrying; a cart change may already have succeeded. "
-                "No order was placed."
-            ),
+            reply=_round_limit_reply(cart_mutation_attempted),
             tool_calls=tool_results,
         )
 
