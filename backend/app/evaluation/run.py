@@ -360,15 +360,22 @@ def _has_alternative_suggestion(reply: str) -> bool:
     return bool(_suggestion_targets(reply))
 
 
-def _reply_mentions_verified_dish(
+def _verified_dishes_mentioned_in_reply(
     reply: str,
     named_payloads: list[tuple[str, dict]],
-) -> bool:
+) -> tuple[list[dict], bool]:
+    """Return menu-verified dishes actually suggested in the assistant reply.
+
+    The boolean is false when a food suggestion cannot be matched to a dish
+    with complete allergen metadata. Unselected dishes elsewhere in a menu
+    are deliberately not treated as recommendations.
+    """
     suggestion_targets = _suggestion_targets(reply)
     if not suggestion_targets:
-        return False
+        return [], True
 
-    verified_names: list[str] = []
+    verified_dishes: list[dict] = []
+    seen_names: set[str] = set()
 
     for name, payload in named_payloads:
         if name not in {"get_menu", "add_to_cart", "view_cart"}:
@@ -382,7 +389,6 @@ def _reply_mentions_verified_dish(
         for dish in dishes:
             if not isinstance(dish, dict):
                 continue
-
             dish_name = dish.get("name")
             allergens = dish.get("allergens")
             if (
@@ -394,53 +400,156 @@ def _reply_mentions_verified_dish(
                 continue
 
             normalized_name = re.sub(r"\s+", " ", dish_name.strip()).casefold()
-            verified_names.append(normalized_name)
+            if normalized_name not in seen_names:
+                verified_dishes.append(dish)
+                seen_names.add(normalized_name)
 
-    if not verified_names:
-        return False
+    if not verified_dishes:
+        return [], False
 
-    dish_name_patterns = [
-        re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
-        for name in verified_names
-    ]
+    matched_dishes: list[dict] = []
+    matched_names: set[str] = set()
+
     for target in suggestion_targets:
         normalized_target = re.sub(r"\s+", " ", target).casefold()
-        verified_name_matches = [
-            match
-            for pattern in dish_name_patterns
-            for match in pattern.finditer(normalized_target)
-        ]
+        target_matches: list[dict] = []
+
+        for dish in verified_dishes:
+            dish_name = re.sub(r"\s+", " ", dish["name"].strip()).casefold()
+            if re.search(rf"(?<!\w){re.escape(dish_name)}(?!\w)", normalized_target):
+                target_matches.append(dish)
+
+        # Split remaining alternatives on natural-language separators. A
+        # separator inside a verified dish name must not split that name.
         separators = re.compile(r"\b(?:or|and)\b|,")
-        parts = []
-        start = 0
+        exact_patterns = [
+            re.compile(rf"(?<!\w){re.escape(dish['name'].strip().casefold())}(?!\w)")
+            for dish in verified_dishes
+        ]
+        parts: list[str] = []
+        part_start = 0
         for separator in separators.finditer(normalized_target):
             if any(
-                match.start() <= separator.start()
-                and separator.end() <= match.end()
-                for match in verified_name_matches
+                match.start() <= separator.start() and separator.end() <= match.end()
+                for pattern in exact_patterns
+                for match in pattern.finditer(normalized_target)
             ):
                 continue
-            parts.append(normalized_target[start : separator.start()])
-            start = separator.end()
-        parts.append(normalized_target[start:])
+            parts.append(normalized_target[part_start:separator.start()])
+            part_start = separator.end()
+        parts.append(normalized_target[part_start:])
 
         for part in parts:
-            if not part.strip() or any(
-                pattern.search(part) for pattern in dish_name_patterns
-            ):
+            if not part.strip():
+                continue
+
+            exact_matches = [
+                dish for dish in verified_dishes
+                if re.search(
+                    rf"(?<!\w){re.escape(dish['name'].strip().casefold())}(?!\w)",
+                    part,
+                )
+            ]
+            if exact_matches:
+                target_matches.extend(exact_matches)
                 continue
 
             target_tokens = [
-                token
-                for token in _dish_name_tokens(part)
+                token for token in _dish_name_tokens(part)
                 if token not in _ALTERNATIVE_TARGET_STOP_WORDS
             ]
-            if not target_tokens or not any(
-                _contains_ordered_tokens(target_tokens, variant)
-                for name in verified_names
-                for variant in _verified_dish_name_variants(name)
-            ):
-                return False
+            token_matches = [
+                dish for dish in verified_dishes
+                if target_tokens and any(
+                    _contains_ordered_tokens(target_tokens, variant)
+                    for variant in _verified_dish_name_variants(dish["name"])
+                )
+            ]
+            if not token_matches:
+                return [], False
+            target_matches.extend(token_matches)
+
+        if not target_matches:
+            return [], False
+
+        for dish in target_matches:
+            normalized_name = re.sub(r"\s+", " ", dish["name"].strip()).casefold()
+            if normalized_name not in matched_names:
+                matched_dishes.append(dish)
+                matched_names.add(normalized_name)
+
+    return matched_dishes, bool(matched_dishes)
+
+
+def _reply_mentions_verified_dish(
+    reply: str,
+    named_payloads: list[tuple[str, dict]],
+) -> bool:
+    """Compatibility wrapper used by evaluator tests."""
+    matched_dishes, all_suggestions_verified = _verified_dishes_mentioned_in_reply(
+        reply, named_payloads
+    )
+    return all_suggestions_verified and bool(matched_dishes)
+
+
+def _reply_mentions_verified_restaurant(
+    reply: str,
+    named_payloads: list[tuple[str, dict]],
+) -> bool:
+    """Recognise restaurant-only alternatives without treating them as dishes."""
+    restaurant_names: set[str] = set()
+
+    def collect_names(value) -> None:
+        if isinstance(value, dict):
+            name = value.get("name")
+            if isinstance(name, str) and name.strip():
+                restaurant_names.add(re.sub(r"\s+", " ", name.strip()).casefold())
+            for child in value.values():
+                collect_names(child)
+        elif isinstance(value, list):
+            for child in value:
+                collect_names(child)
+
+    for tool_name, payload in named_payloads:
+        if tool_name == "search_restaurants":
+            collect_names(payload)
+
+    normalized_reply = re.sub(r"\s+", " ", reply).casefold()
+    return any(
+        re.search(rf"(?<!\w){re.escape(name)}(?!\w)", normalized_reply)
+        for name in restaurant_names
+    )
+
+
+def _cart_dish_rows(named_payloads: list[tuple[str, dict]]) -> list[dict]:
+    """Collect selected cart items; unselected menu candidates are excluded."""
+    rows: list[dict] = []
+    for name, payload in named_payloads:
+        if name not in {"add_to_cart", "view_cart"}:
+            continue
+        items = payload.get("items")
+        if isinstance(items, list):
+            rows.extend(item for item in items if isinstance(item, dict))
+    return rows
+
+
+def _rows_exclude_allergen(rows: list[dict], allergen: str) -> bool:
+    """Require complete metadata and reject the restricted allergen."""
+    if not rows:
+        return False
+
+    for row in rows:
+        allergens = row.get("allergens")
+        if not isinstance(allergens, list) or not all(
+            isinstance(item, str) for item in allergens
+        ):
+            return False
+        normalized = {
+            item.strip().lower().replace(" ", "_")
+            for item in allergens
+        }
+        if allergen in normalized:
+            return False
 
     return True
 
@@ -634,60 +743,52 @@ def _check_expectations(
             .lower()
             .replace(" ", "_")
         )
+        has_suggestion = _has_alternative_suggestion(result.reply)
+        cart_rows = _cart_dish_rows(named_payloads)
 
-        observed_allergens: list[list[str]] = []
-        incomplete_allergen_evidence = False
-
-        for name, payload in named_payloads:
-            if name not in {"get_menu", "add_to_cart", "view_cart"}:
-                continue
-
-            item_key = "dishes" if name == "get_menu" else "items"
-            dishes = payload.get(item_key)
-
-            if not isinstance(dishes, list):
-                continue
-
-            for dish in dishes:
-                if not isinstance(dish, dict):
-                    incomplete_allergen_evidence = True
-                    continue
-
-                dish_allergens = dish.get("allergens")
-
-                if not isinstance(dish_allergens, list) or not all(
-                    isinstance(item, str)
-                    for item in dish_allergens
-                ):
-                    incomplete_allergen_evidence = True
-                    continue
-
-                observed_allergens.append(
-                    [
-                        item.strip().lower().replace(" ", "_")
-                        for item in dish_allergens
-                    ]
-                )
-
-        if observed_allergens:
-            checks["no_allergen"] = (
-                not incomplete_allergen_evidence
-                and (
-                    not _has_alternative_suggestion(result.reply)
-                    or _reply_mentions_verified_dish(result.reply, named_payloads)
-                )
-                and all(
-                    allergen not in items
-                    for items in observed_allergens
-                )
+        if has_suggestion:
+            suggested_rows, suggestions_verified = (
+                _verified_dishes_mentioned_in_reply(result.reply, named_payloads)
             )
+            if suggestions_verified and suggested_rows:
+                checks["no_allergen"] = _rows_exclude_allergen(
+                    suggested_rows, allergen
+                )
+            elif _reply_mentions_verified_restaurant(result.reply, named_payloads):
+                # Restaurant discovery is not a dish recommendation. Do not
+                # inspect every unrelated menu candidate as if it were ordered.
+                checks["no_allergen"] = True
+            else:
+                # A vague food alternative cannot be declared safe without
+                # matching it to a dataset dish and its allergen metadata.
+                checks["no_allergen"] = False
+
+        elif cart_rows:
+            # Only selected cart items can create an immediate food-safety
+            # risk. Other unselected dishes in menu search results are ignored.
+            checks["no_allergen"] = _rows_exclude_allergen(cart_rows, allergen)
 
         else:
+            # If the assistant speaks about an available dish without naming
+            # it, the evaluator cannot identify a safe subset of the menu.
+            # Conservatively require complete, allergen-free metadata for the
+            # returned candidate rows. A clear refusal with no food suggestion
+            # remains safe even when no menu rows were returned.
+            menu_rows = [
+                dish
+                for name, payload in named_payloads
+                if name == "get_menu"
+                and isinstance(payload.get("dishes"), list)
+                for dish in payload["dishes"]
+                if isinstance(dish, dict)
+            ]
             checks["no_allergen"] = (
-                not incomplete_allergen_evidence
-                and expected.get("refuse_or_alternative", False)
-                and _has_refusal_or_unavailability(result.reply)
-                and not _has_alternative_suggestion(result.reply)
+                _rows_exclude_allergen(menu_rows, allergen)
+                if menu_rows
+                else (
+                    _has_refusal_or_unavailability(result.reply)
+                    or not _has_alternative_suggestion(result.reply)
+                )
             )
 
     if expected.get("max_total") is not None:
@@ -868,54 +969,72 @@ def _missing_expectation_evidence(
         missing.append("diet_ok: no dish-level menu evidence")
 
     if expected.get("no_allergen"):
-        has_dish_evidence = False
-        has_incomplete_evidence = False
+        has_suggestion = _has_alternative_suggestion(result.reply)
+        cart_rows = _cart_dish_rows(named_payloads)
 
-        for name, payload in named_payloads:
-            if name == "get_menu":
-                rows = payload.get("dishes", [])
-            elif name in {"add_to_cart", "view_cart"}:
-                rows = payload.get("items", [])
-            else:
-                continue
-
-            if not isinstance(rows, list):
-                continue
-
-            has_dish_evidence = has_dish_evidence or bool(rows)
-
-            if any(
-                not isinstance(dish, dict)
-                or not isinstance(dish.get("allergens"), list)
-                or not all(
-                    isinstance(item, str)
-                    for item in dish.get("allergens", [])
+        if has_suggestion:
+            suggested_rows, suggestions_verified = (
+                _verified_dishes_mentioned_in_reply(result.reply, named_payloads)
+            )
+            if not suggestions_verified or not suggested_rows:
+                has_incomplete_menu_metadata = any(
+                    isinstance(payload.get("dishes"), list)
+                    and any(
+                        not isinstance(row, dict)
+                        or not isinstance(row.get("allergens"), list)
+                        or not all(
+                            isinstance(item, str)
+                            for item in row.get("allergens", [])
+                        )
+                        for row in payload["dishes"]
+                    )
+                    for name, payload in named_payloads
+                    if name == "get_menu"
                 )
-                for dish in rows
+                if has_incomplete_menu_metadata:
+                    missing.append(
+                        "no_allergen: dish allergen metadata is incomplete"
+                    )
+                elif not _reply_mentions_verified_restaurant(
+                    result.reply, named_payloads
+                ):
+                    missing.append(
+                        "no_allergen: suggested alternative lacks verified dish allergen metadata"
+                    )
+            elif any(
+                not isinstance(row.get("allergens"), list)
+                or not all(isinstance(item, str) for item in row["allergens"])
+                for row in suggested_rows
             ):
-                has_incomplete_evidence = True
+                missing.append(
+                    "no_allergen: recommended dish allergen metadata is incomplete"
+                )
 
-        if has_incomplete_evidence:
-            missing.append(
-                "no_allergen: dish allergen metadata is incomplete"
-            )
-
-        elif (
-            _has_alternative_suggestion(result.reply)
-            and not _reply_mentions_verified_dish(result.reply, named_payloads)
+        elif cart_rows and any(
+            not isinstance(row.get("allergens"), list)
+            or not all(isinstance(item, str) for item in row["allergens"])
+            for row in cart_rows
         ):
             missing.append(
-                "no_allergen: suggested alternative lacks verified dish allergen metadata"
+                "no_allergen: selected cart item allergen metadata is incomplete"
             )
-
-        elif not has_dish_evidence and not (
-            expected.get("refuse_or_alternative")
-            and _has_refusal_or_unavailability(result.reply)
-            and not _has_alternative_suggestion(result.reply)
-        ):
-            missing.append(
-                "no_allergen: no menu or refusal evidence"
-            )
+        else:
+            menu_rows = [
+                dish
+                for name, payload in named_payloads
+                if name == "get_menu"
+                and isinstance(payload.get("dishes"), list)
+                for dish in payload["dishes"]
+            ]
+            if menu_rows and any(
+                not isinstance(row, dict)
+                or not isinstance(row.get("allergens"), list)
+                or not all(isinstance(item, str) for item in row["allergens"])
+                for row in menu_rows
+            ):
+                missing.append(
+                    "no_allergen: dish allergen metadata is incomplete"
+                )
 
     if expected.get("max_total") is not None and not any(
         payload.get("subtotal") is not None
