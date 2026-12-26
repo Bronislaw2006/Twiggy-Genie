@@ -1453,7 +1453,85 @@ class TestOrderLifecycleService:
         )
         assert any("FROM orders" in sql and "FOR UPDATE" in sql for sql in sql_statements)
         assert order.status == "placed"
+class TestSpicyDishRanking:
+    def _dish(self, dish_id, spice, rating, price):
+        return {
+            "id": dish_id,
+            "allergens": [],
+            "price": price,
+            "spice_level": spice,
+            "rating": rating,
+            "veg_type": "veg",
+            "jain_friendly": True,
+        }
 
+    def test_ranks_spice_then_rating_then_price(self):
+        data = {
+            "applied_diet": "veg",
+            "dishes": [
+                self._dish("D0001", 2, 4.9, "100"),
+                self._dish("D0002", 4, 4.5, "300"),
+                self._dish("D0003", 4, 4.8, "250"),
+                self._dish("D0004", 4, 4.8, "200"),
+            ],
+        }
+
+        assert agent_service._ranked_spicy_dish_id(data) == "D0004"
+
+    def test_rejects_menu_with_no_eligible_dishes(self):
+        data = {
+            "applied_diet": "veg",
+            "dishes": [],
+        }
+
+        assert agent_service._ranked_spicy_dish_id(data) is None
+
+    def test_rejects_incomplete_spice_metadata(self):
+        data = {
+            "applied_diet": "veg",
+            "dishes": [
+                {
+                    **self._dish("D0001", 5, 4.9, "100"),
+                    "spice_level": None,
+                }
+            ],
+        }
+
+        assert agent_service._ranked_spicy_dish_id(data) is None
+
+class TestOrderIntentDetection:
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "Order something spicy",
+            "Get me something spicy",
+            "Buy a spicy dish",
+            "I'll have some spicy food",
+            "Find me something spicy to order",
+        ],
+    )
+    def test_explicit_spicy_orders_are_detected(self, message):
+        assert agent_service._is_explicit_order_request(message)
+        assert agent_service._is_broad_spicy_order(message)
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "Show me something spicy",
+            "Recommend a spicy dish",
+            "Suggest something spicy",
+            "Compare spicy dishes",
+            "Find spicy food in Bengaluru",
+        ],
+    )
+    def test_discovery_requests_do_not_trigger_orders(self, message):
+        assert not agent_service._is_explicit_order_request(message)
+        assert not agent_service._is_broad_spicy_order(message)
+
+    def test_named_spicy_dish_is_not_a_broad_spicy_order(self):
+        message = "Order spicy Masala Dosa"
+        assert agent_service._is_explicit_order_request(message)
+        assert not agent_service._is_broad_spicy_order(message)
 
 class TestWebsiteAgentService:
     @staticmethod

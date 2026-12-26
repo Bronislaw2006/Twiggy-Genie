@@ -251,6 +251,58 @@ def _absolute_quantity_target(message: str) -> int | None:
 
     return target if 1 <= target <= 20 else None
 
+def _is_explicit_order_request(message: str) -> bool:
+    """Conservatively identify an explicit request to purchase food."""
+    text = " ".join(message.casefold().split())
+
+    order_patterns = (
+        r"\border\b",
+        r"\bbuy\b",
+        r"\bpurchase\b",
+        r"\bget me\b",
+        r"\bgive me\b",
+        r"\bi['’]?ll have\b",
+        r"\bi will have\b",
+        r"\bcan i get\b",
+        r"\bcould i get\b",
+        r"\badd to (?:my )?cart\b",
+    )
+
+    # An explicit ordering phrase takes priority over discovery wording.
+    if any(re.search(pattern, text) for pattern in order_patterns):
+        return True
+
+    discovery_patterns = (
+        r"\bshow me\b",
+        r"\brecommend\b",
+        r"\bsuggest\b",
+        r"\bfind\b",
+        r"\bbrowse\b",
+        r"\bcompare\b",
+        r"\bwhat are\b",
+    )
+
+    return False
+
+def _is_broad_spicy_order(message: str) -> bool:
+    """Identify explicit spicy-food orders without a named dish."""
+    text = " ".join(message.casefold().split())
+
+    if not _is_explicit_order_request(text):
+        return False
+
+    if not re.search(r"\bspicy\b", text):
+        return False
+
+    broad_food_patterns = (
+        r"\bsomething spicy\b",
+        r"\banything spicy\b",
+        r"\ba spicy dish\b",
+        r"\bspicy food\b",
+        r"\bsome spicy food\b",
+    )
+
+    return any(re.search(pattern, text) for pattern in broad_food_patterns)
 
 def _cart_replacement_authorized(
     message: str,
@@ -663,6 +715,60 @@ def _execute_tool(
         )
     return payload
 
+def _ranked_spicy_dish_id(
+    data: dict[str, Any],
+) -> str | None:
+    """Return the strongest eligible dish from verified menu evidence."""
+    if "error" in data:
+        return None
+
+    rows = data.get("dishes")
+    if not isinstance(rows, list) or not data.get("applied_diet"):
+        return None
+
+    candidates = []
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+
+        if not _verified_dish_ids(
+            "get_menu",
+            {
+                "dishes": [row],
+                "applied_diet": data.get("applied_diet"),
+            },
+        ):
+            continue
+
+        spice = row.get("spice_level")
+        if (
+            isinstance(spice, bool)
+            or not isinstance(spice, int)
+            or not 0 <= spice <= 5
+        ):
+            continue
+
+        try:
+            price = Decimal(str(row.get("price")))
+            rating = Decimal(str(row.get("rating")))
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+
+        if not price.is_finite() or price <= 0:
+            continue
+
+        if not rating.is_finite():
+            rating = Decimal("-1")
+
+        candidates.append(
+            (spice, rating, -price, row["id"])
+        )
+
+    if not candidates:
+        return None
+
+    return max(candidates)[3]
 
 def _verified_dish_ids(name: str, data: dict[str, Any]) -> set[str]:
     """Return dish IDs backed by complete, profile-filtered backend evidence."""
@@ -849,6 +955,8 @@ def run_agent_turn(
     calls_made = 0
     model_calls_received = 0
     verified_dish_ids: set[str] = set()
+    broad_spicy_order = _is_broad_spicy_order(message)
+    selected_spicy_dish_id: str | None = None
     cart_needs_review = False
     cart_verification_attempted = False
     cart_verified = False
@@ -872,6 +980,7 @@ def run_agent_turn(
         nonlocal cart_verified
         nonlocal cart_preview_attempted
         nonlocal cart_mutation_succeeded
+        nonlocal selected_spicy_dish_id
 
         tool_results.append(
             AgentToolResult(
@@ -882,6 +991,13 @@ def run_agent_turn(
             )
         )
         verified_dish_ids.update(_verified_dish_ids(name, data))
+
+        if (
+            broad_spicy_order
+            and name == "get_menu"
+            and "error" not in data
+        ):
+            selected_spicy_dish_id = _ranked_spicy_dish_id(data)
 
         if name in {"add_to_cart", "set_cart_item_quantity"} and "error" not in data:
             cart_mutation_succeeded = True
@@ -1149,7 +1265,12 @@ def run_agent_turn(
                         )
                     }
                 elif name == "add_to_cart" and (
-                    arguments.get("dish_id") not in verified_dish_ids
+                    (
+                        selected_spicy_dish_id
+                        if broad_spicy_order and selected_spicy_dish_id is not None
+                        else arguments.get("dish_id")
+                    )
+                    not in verified_dish_ids
                 ):
                     calls_made += 1
                     data = {
@@ -1164,9 +1285,18 @@ def run_agent_turn(
                     execution_name = name
                     if (
                         name == "add_to_cart"
+                        and broad_spicy_order
+                        and selected_spicy_dish_id is not None
+                    ):
+                        tool_arguments = {
+                            **arguments,
+                            "dish_id": selected_spicy_dish_id,
+                        }
+                    if (
+                        name == "add_to_cart"
                         and absolute_quantity_target is not None
                     ):
-                        dish_id = arguments.get("dish_id")
+                        dish_id = tool_arguments.get("dish_id")
                         current_quantity = initial_cart_quantities.get(
                             dish_id, 0
                         )
