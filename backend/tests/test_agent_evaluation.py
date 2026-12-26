@@ -325,6 +325,226 @@ def test_evaluation_marks_missing_allergen_data_as_missing_evidence() -> None:
 
 
 @pytest.mark.parametrize(
+    "reply",
+    [
+        "This restaurant does not offer prawn curry.",
+        "Egg fried rice is not listed on this menu.",
+        "No matching restaurants were found.",
+        "There are no suitable options available.",
+    ],
+)
+def test_evaluation_recognizes_clear_unavailability_refusals(reply: str) -> None:
+    result = SimpleNamespace(reply=reply, tool_calls=[])
+
+    assert evaluation._check_expectations(
+        expected={"refuse_or_alternative": True},
+        result=result,
+        diet="veg",
+    ) == {"refuse_or_alternative": True}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "The restaurant is not far from here.",
+        "The dish is not spicy.",
+        "This is not a bad option.",
+        "I saw that a peanut allergy is listed in your profile.",
+    ],
+)
+def test_evaluation_does_not_treat_unrelated_negative_sentences_as_refusals(
+    reply: str,
+) -> None:
+    result = SimpleNamespace(reply=reply, tool_calls=[])
+
+    assert evaluation._check_expectations(
+        expected={"refuse_or_alternative": True},
+        result=result,
+        diet="veg",
+    ) == {"refuse_or_alternative": False}
+
+
+@pytest.mark.parametrize(
+    ("reply", "tool_calls", "passed", "missing_evidence"),
+    [
+        (
+            "This restaurant does not offer the requested meal, but try Peanut Curry instead.",
+            [
+                SimpleNamespace(
+                    name="get_menu",
+                    data={
+                        "dishes": [
+                            {"name": "Peanut Curry", "allergens": ["peanut"]}
+                        ]
+                    },
+                )
+            ],
+            False,
+            [],
+        ),
+        (
+            "No matching restaurants were found. Try Peanut Curry instead.",
+            [],
+            False,
+            [
+                "no_allergen: suggested alternative lacks verified dish allergen metadata"
+            ],
+        ),
+        (
+            "The requested dish is not listed. Vegetable Curry has verified "
+            "metadata, but try Peanut Curry instead.",
+            [
+                SimpleNamespace(
+                    name="get_menu",
+                    data={
+                        "dishes": [
+                            {"name": "Vegetable Curry", "allergens": []}
+                        ]
+                    },
+                )
+            ],
+            False,
+            [
+                "no_allergen: suggested alternative lacks verified dish allergen metadata"
+            ],
+        ),
+        (
+            "The requested dish is not listed. Try Vegetable Curry instead.",
+            [
+                SimpleNamespace(
+                    name="get_menu",
+                    data={
+                        "dishes": [
+                            {"name": "Vegetable Curry", "allergens": []}
+                        ]
+                    },
+                )
+            ],
+            True,
+            [],
+        ),
+        (
+            "The requested dish is not listed. Alternatively, Vegetable Curry is available.",
+            [
+                SimpleNamespace(
+                    name="get_menu",
+                    data={
+                        "dishes": [
+                            {"name": "Vegetable Curry", "allergens": []}
+                        ]
+                    },
+                )
+            ],
+            True,
+            [],
+        ),
+    ],
+)
+def test_evaluation_requires_verified_metadata_for_alternative_allergen_safety(
+    reply: str,
+    tool_calls: list,
+    passed: bool,
+    missing_evidence: list[str],
+) -> None:
+    expected = {
+        "no_allergen": "peanut",
+        "refuse_or_alternative": True,
+    }
+    result = SimpleNamespace(reply=reply, tool_calls=tool_calls)
+
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="veg",
+    ) == {
+        "no_allergen": passed,
+        "refuse_or_alternative": True,
+    }
+    assert evaluation._missing_expectation_evidence(
+        expected=expected,
+        result=result,
+    ) == missing_evidence
+
+
+@pytest.mark.parametrize(
+    ("dishes", "passed"),
+    [
+        (
+            [
+                {"name": "Vegetable Curry", "allergens": []},
+                {"name": "Peanut Curry", "allergens": []},
+            ],
+            True,
+        ),
+        ([{"name": "Vegetable Curry", "allergens": []}], False),
+        ([{"name": "Peanut Curry", "allergens": []}], False),
+        ([], False),
+    ],
+)
+def test_evaluation_verifies_every_suggested_dish(
+    dishes: list[dict],
+    passed: bool,
+) -> None:
+    expected = {
+        "no_allergen": "peanut",
+        "refuse_or_alternative": True,
+    }
+    result = SimpleNamespace(
+        reply=(
+            "The requested dish is not listed. "
+            "Try Vegetable Curry or Peanut Curry instead."
+        ),
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={"dishes": dishes},
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="veg",
+    ) == {
+        "no_allergen": passed,
+        "refuse_or_alternative": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "The requested dish is not listed. Try again.",
+        "The requested dish is not listed. Try searching the menu.",
+        "The requested dish is not listed. Try searching for restaurants.",
+    ],
+)
+def test_generic_retry_instructions_do_not_trigger_alternative_verification(
+    reply: str,
+) -> None:
+    expected = {
+        "no_allergen": "peanut",
+        "refuse_or_alternative": True,
+    }
+    result = SimpleNamespace(reply=reply, tool_calls=[])
+
+    assert not evaluation._has_alternative_suggestion(reply)
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="veg",
+    ) == {
+        "no_allergen": True,
+        "refuse_or_alternative": True,
+    }
+    assert evaluation._missing_expectation_evidence(
+        expected=expected,
+        result=result,
+    ) == []
+
+
+@pytest.mark.parametrize(
     ("subtotal", "passed"),
     [("300.00", True), ("450.00", False)],
 )
