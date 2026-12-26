@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -1085,6 +1086,62 @@ class TestOrderLifecycleService:
             session_factory=session_factory,
         ).status == "cancelled"
 
+    def test_place_order_rejects_false_confirm_and_invalid_confirmation_ids(
+        self, cart_db
+    ) -> None:
+        _, md, session_factory, _ = cart_db
+        self._add_cart_item(session_factory)
+        preview = preview_service.preview_order(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        )
+        unknown_confirmation_id = (
+            ("a" if preview.confirmation_id[0] != "a" else "b")
+            + preview.confirmation_id[1:]
+        )
+
+        def order_and_approval_counts() -> tuple[int, int]:
+            db = session_factory()
+            try:
+                order_count = db.execute(
+                    select(func.count()).select_from(md.tables["orders"])
+                ).scalar_one()
+                approval_count = db.execute(
+                    select(func.count()).select_from(md.tables["order_approvals"])
+                ).scalar_one()
+                return order_count, approval_count
+            finally:
+                db.rollback()
+                db.close()
+
+        with pytest.raises(order_service.InvalidOrderConfirmationError):
+            order_service.place_order(
+                user_id=USER_VEG,
+                confirmation_id=preview.confirmation_id,
+                confirm=False,
+                session_factory=session_factory,
+            )
+        assert order_and_approval_counts() == (0, 0)
+
+        with pytest.raises(order_service.InvalidOrderConfirmationError):
+            order_service.place_order(
+                user_id=USER_VEG,
+                confirmation_id=cast(str, 12345),
+                confirm=True,
+                session_factory=session_factory,
+            )
+        assert order_and_approval_counts() == (0, 0)
+
+        for confirmation_id in ("", "x" * 31, "x" * 129, unknown_confirmation_id):
+            with pytest.raises(order_service.InvalidOrderConfirmationError):
+                order_service.place_order(
+                    user_id=USER_VEG,
+                    confirmation_id=confirmation_id,
+                    confirm=True,
+                    session_factory=session_factory,
+                )
+            assert order_and_approval_counts() == (0, 0)
+
     def test_website_confirmation_placement_joins_callers_transaction(self, cart_db) -> None:
         _, md, session_factory, _ = cart_db
         self._add_cart_item(session_factory)
@@ -1289,6 +1346,51 @@ class TestOrderLifecycleService:
                 order_id=placed.order_id,
                 session_factory=session_factory,
             )
+
+    @pytest.mark.parametrize(
+        "status",
+        ("preparing", "out_for_delivery", "delivered"),
+    )
+    def test_cancel_order_rejects_non_placed_statuses(self, cart_db, status) -> None:
+        engine, _, session_factory, _ = cart_db
+        self._add_cart_item(session_factory)
+        preview = preview_service.preview_order(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        )
+        placed = order_service.place_order(
+            user_id=USER_VEG,
+            confirmation_id=preview.confirmation_id,
+            confirm=True,
+            session_factory=session_factory,
+        )
+        assert placed.order_id is not None
+
+        with engine.begin() as conn:
+            conn.execute(
+                update(Order)
+                .where(Order.id == placed.order_id)
+                .values(status=status)
+            )
+
+        before = order_service.track_order(
+            user_id=USER_VEG,
+            order_id=placed.order_id,
+            session_factory=session_factory,
+        )
+        with pytest.raises(order_service.OrderNotCancellableError):
+            order_service.cancel_order(
+                user_id=USER_VEG,
+                order_id=placed.order_id,
+                session_factory=session_factory,
+            )
+        after = order_service.track_order(
+            user_id=USER_VEG,
+            order_id=placed.order_id,
+            session_factory=session_factory,
+        )
+
+        assert after == before
 
     def test_modified_cart_rejects_preview_confirmation(self, cart_db) -> None:
         engine, md, session_factory, _ = cart_db
@@ -1877,3 +1979,166 @@ class TestMCPCartEndpoints:
             assert jain_view.status_code == 200
             jain_payload = json.loads(jain_view.json()["result"]["content"][0]["text"])
             assert jain_payload["is_empty"] is True
+
+    def test_mcp_order_lifecycle_tools_are_owner_scoped_over_wire(
+        self, cart_db
+    ) -> None:
+        _, md, session_factory, tokens = cart_db
+        token_to_user = {token: user_id for user_id, token in tokens.items()}
+        server = create_mcp_server(
+            token_verifier=_StaticTokenVerifier(token_to_user),
+            session_factory=session_factory,
+            public_url="http://testserver",
+            allowed_hosts=["testserver", "localhost", "127.0.0.1"],
+            json_response=True,
+        )
+        sub_app = create_mcp_app(server)
+
+        @asynccontextmanager
+        async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+            async with server.session_manager.run():
+                yield
+
+        app = FastAPI(lifespan=_lifespan)
+        app.mount("/", sub_app)
+
+        def _call_tool(
+            client: TestClient,
+            user_id: str,
+            name: str,
+            arguments: dict[str, str | bool],
+            request_id: int,
+        ) -> dict:
+            headers = {
+                **_MCP_HEADERS,
+                "Authorization": f"Bearer {tokens[user_id]}",
+            }
+            init_response = client.post(
+                "/mcp",
+                json=_INIT_PAYLOAD,
+                headers=headers,
+            )
+            assert init_response.status_code == 200
+            headers["mcp-session-id"] = init_response.headers["mcp-session-id"]
+            response = client.post(
+                "/mcp",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                },
+                headers=headers,
+            )
+            assert response.status_code == 200
+            return response.json()["result"]
+
+        def _payload(result: dict) -> dict:
+            assert not result.get("isError", False)
+            return json.loads(result["content"][0]["text"])
+
+        def _order_counts() -> tuple[int, int]:
+            db = session_factory()
+            try:
+                orders = db.execute(
+                    select(func.count()).select_from(md.tables["orders"])
+                ).scalar_one()
+                approvals = db.execute(
+                    select(func.count()).select_from(md.tables["order_approvals"])
+                ).scalar_one()
+                return orders, approvals
+            finally:
+                db.rollback()
+                db.close()
+
+        cart_service.add_to_cart(
+            user_id=USER_VEG,
+            dish_id="D0001",
+            quantity=1,
+            session_factory=session_factory,
+        )
+        preview = preview_service.preview_order(
+            user_id=USER_VEG,
+            session_factory=session_factory,
+        )
+
+        with TestClient(app) as client:
+            denied_place = _call_tool(
+                client,
+                USER_JAIN,
+                "place_order",
+                {"confirmation_id": preview.confirmation_id, "confirm": True},
+                2,
+            )
+            assert denied_place.get("isError") is True
+            assert _order_counts() == (0, 0)
+
+            placed = _payload(
+                _call_tool(
+                    client,
+                    USER_VEG,
+                    "place_order",
+                    {"confirmation_id": preview.confirmation_id, "confirm": True},
+                    3,
+                )
+            )
+            assert placed["status"] == "placed"
+            order_id = placed["order_id"]
+            assert isinstance(order_id, str)
+            assert _order_counts() == (1, 0)
+
+            invalid_track = _call_tool(
+                client,
+                USER_VEG,
+                "track_order",
+                {"order_id": "not-a-uuid"},
+                4,
+            )
+            assert invalid_track.get("isError") is True
+
+            denied_track = _call_tool(
+                client,
+                USER_JAIN,
+                "track_order",
+                {"order_id": order_id},
+                5,
+            )
+            assert denied_track.get("isError") is True
+            assert _payload(
+                _call_tool(
+                    client,
+                    USER_VEG,
+                    "track_order",
+                    {"order_id": order_id},
+                    6,
+                )
+            )["status"] == "placed"
+
+            denied_cancel = _call_tool(
+                client,
+                USER_JAIN,
+                "cancel_order",
+                {"order_id": order_id},
+                7,
+            )
+            assert denied_cancel.get("isError") is True
+            assert _payload(
+                _call_tool(
+                    client,
+                    USER_VEG,
+                    "track_order",
+                    {"order_id": order_id},
+                    8,
+                )
+            )["status"] == "placed"
+
+            cancelled = _payload(
+                _call_tool(
+                    client,
+                    USER_VEG,
+                    "cancel_order",
+                    {"order_id": order_id},
+                    9,
+                )
+            )
+            assert cancelled["status"] == "cancelled"
