@@ -554,8 +554,12 @@ def get_menu(
         raw_dishes = db.execute(dish_stmt).mappings().all()
 
         dishes: list[DishSummary] = []
+        total_eligible = 0
         for row in raw_dishes:
             if _has_forbidden_allergen(row["allergens"], forbidden_set):
+                continue
+            total_eligible += 1
+            if len(dishes) >= validated_limit:
                 continue
             dishes.append(
                 DishSummary(
@@ -571,8 +575,6 @@ def get_menu(
                     rating=row["rating"],
                 )
             )
-            if len(dishes) >= validated_limit:
-                break
 
     is_open = bool(rest_row["is_open"])
     open_status, accepts_orders = _open_status_fields(is_open)
@@ -582,13 +584,18 @@ def get_menu(
             "No dishes match your dietary, allergen, and filter constraints "
             "at this restaurant."
         )
-    elif not is_open:
+    elif len(dishes) < total_eligible:
         message = (
-            f"Returned {len(dishes)} qualifying dish(es). Note: this "
-            "restaurant is currently marked 'closed' and does not accept orders."
+            f"Returned {len(dishes)} of {total_eligible} qualifying dish(es); "
+            "more matching dishes were omitted by the requested limit."
         )
     else:
-        message = f"Returned {len(dishes)} qualifying dish(es)."
+        message = (
+            f"Returned all {total_eligible} qualifying dish(es) "
+            "matching the filters."
+        )
+    if dishes and not is_open:
+        message += " This restaurant is currently marked closed and does not accept orders."
 
     return MenuResponse(
         restaurant_id=rest_row["id"],
@@ -603,6 +610,7 @@ def get_menu(
         budget_source=budget_source,
         dishes=dishes,
         total_returned=len(dishes),
+        total_eligible=total_eligible,
         message=message,
     )
 

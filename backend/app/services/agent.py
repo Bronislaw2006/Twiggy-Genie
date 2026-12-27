@@ -118,7 +118,10 @@ IMPORTANT DIETARY SEARCH RULES:
   agrees to broaden the search.
 
 MENU RESPONSE RULES:
-- For a complete menu, call get_menu with limit 20.
+- For a complete menu, call get_menu with limit 25.
+- If total_eligible is greater than total_returned, clearly say that the
+  result is limited and do not present it as a complete menu. Describe all
+  returned dishes as the complete set only when they match the applied filters.
 - Present every dish returned by the backend.
 - Do not invent missing preparation times, prices, or ratings.
 - If the backend returns fewer dishes than requested, report the actual number.
@@ -223,7 +226,7 @@ class _MenuArgs(_ToolArgs):
     maximum_price: Decimal | None = Field(default=None, gt=0)
     minimum_rating: Decimal | None = Field(default=None, ge=0, le=5)
     spice_level: int | None = Field(default=None, ge=0, le=5)
-    limit: int = Field(default=10, ge=1, le=20)
+    limit: int = Field(default=25, ge=1, le=25)
 
 
 class _AddArgs(_ToolArgs):
@@ -705,7 +708,8 @@ def _tool_declarations() -> types.Tool:
         (
             "get_menu",
             "Get safe dishes from a specific restaurant. "
-            "For a complete menu, use limit 20.",
+            "For a complete menu, use limit 25. Honor smaller requested limits "
+            "and report when more matching dishes are omitted.",
             {
                 "type": "object",
                 "properties": {
@@ -731,7 +735,7 @@ def _tool_declarations() -> types.Tool:
                     "limit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 20,
+                        "maximum": 25,
                     },
                 },
                 "required": ["restaurant_id"],
@@ -1187,10 +1191,14 @@ def _summary(name: str, data: dict[str, Any]) -> str:
         )
 
     if name == "get_menu":
-        return (
-            f"Found {data.get('total_returned', 0)} "
-            "eligible dish(es)."
-        )
+        returned = data.get("total_returned", 0)
+        eligible = data.get("total_eligible", returned)
+        if eligible > returned:
+            return (
+                f"Found {returned} of {eligible} eligible dish(es); "
+                "more matching dishes were omitted by the requested limit."
+            )
+        return f"Found {returned} eligible dish(es)."
 
     if name in {"add_to_cart", "set_cart_item_quantity"}:
         return str(data.get("message", "Cart updated."))

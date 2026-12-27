@@ -40,8 +40,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from mcp.server.auth.provider import AccessToken, TokenVerifier
+from pydantic import ValidationError
 from app.mcp.auth import MCP_REQUIRED_SCOPE, hash_bearer_token
 from app.mcp.server import create_mcp_app, create_mcp_server
+from app.services import agent as agent_service
 from app.models.user import User
 from app.services import restaurant_menu as service
 
@@ -274,34 +276,37 @@ def _seed_official_dish_rows(session, dish_ids: set[str]) -> None:
             if row["id"] in dish_ids
         }
 
-    for dish_id in dish_ids:
+    seeded_restaurants: set[str] = set()
+    for dish_id in sorted(dish_ids):
         dish = dishes[dish_id]
         restaurant = restaurants[dish["restaurant_id"]]
-        session.execute(
-            text(
-                "INSERT INTO restaurants "
-                "(id, name, city, cuisine, description, lat, lng, rating, "
-                "open_hours, is_open, price_band, created_at, updated_at) "
-                "VALUES (:id, :name, :city, :cuisine, :description, :lat, "
-                ":lng, :rating, :open_hours, :is_open, :price_band, "
-                ":created_at, :updated_at)"
-            ),
-            {
-                "id": restaurant["id"],
-                "name": restaurant["name"],
-                "city": restaurant["city"],
-                "cuisine": restaurant["cuisine"],
-                "description": restaurant["description"],
-                "lat": restaurant["lat"],
-                "lng": restaurant["lng"],
-                "rating": restaurant["rating"],
-                "open_hours": restaurant["open_hours"],
-                "is_open": restaurant["is_open"].casefold() == "true",
-                "price_band": int(restaurant["price_band"]),
-                "created_at": "2026-01-01T00:00:00+00:00",
-                "updated_at": "2026-01-01T00:00:00+00:00",
-            },
-        )
+        if restaurant["id"] not in seeded_restaurants:
+            session.execute(
+                text(
+                    "INSERT INTO restaurants "
+                    "(id, name, city, cuisine, description, lat, lng, rating, "
+                    "open_hours, is_open, price_band, created_at, updated_at) "
+                    "VALUES (:id, :name, :city, :cuisine, :description, :lat, "
+                    ":lng, :rating, :open_hours, :is_open, :price_band, "
+                    ":created_at, :updated_at)"
+                ),
+                {
+                    "id": restaurant["id"],
+                    "name": restaurant["name"],
+                    "city": restaurant["city"],
+                    "cuisine": restaurant["cuisine"],
+                    "description": restaurant["description"],
+                    "lat": restaurant["lat"],
+                    "lng": restaurant["lng"],
+                    "rating": restaurant["rating"],
+                    "open_hours": restaurant["open_hours"],
+                    "is_open": restaurant["is_open"].casefold() == "true",
+                    "price_band": int(restaurant["price_band"]),
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                    "updated_at": "2026-01-01T00:00:00+00:00",
+                },
+            )
+            seeded_restaurants.add(restaurant["id"])
         session.execute(
             text(
                 "INSERT INTO dishes "
@@ -753,6 +758,86 @@ class TestMenuEdgeCasesAndValidation:
             session_factory=sf,
         )
         assert [d.id for d in rated.dishes] == ["D0001"]
+
+    def test_official_25_dish_menu_and_explicit_limited_result(self, test_db) -> None:
+        sf, _ = test_db
+        official_dir = Path(__file__).resolve().parents[2] / "data" / "official"
+        with (official_dir / "dishes.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as dishes_file:
+            official_dish_ids = {
+                row["id"]
+                for row in csv.DictReader(dishes_file)
+                if row["restaurant_id"] == "R008"
+            }
+        assert len(official_dish_ids) == 25
+
+        db = sf()
+        try:
+            _seed_official_dish_rows(db, official_dish_ids)
+            db.execute(
+                text(
+                    "UPDATE users SET allergens = :allergens "
+                    "WHERE id = :user_id"
+                ),
+                {"allergens": json.dumps([]), "user_id": USER_NONVEG},
+            )
+            db._real.commit()
+        finally:
+            db.close()
+
+        complete = service.get_menu(
+            user_id=USER_NONVEG,
+            restaurant_id="R008",
+            session_factory=sf,
+        )
+        assert complete.total_returned == 25
+        assert complete.total_eligible == 25
+        assert len(complete.dishes) == 25
+        assert "Returned all 25" in complete.message
+
+        limited = service.get_menu(
+            user_id=USER_NONVEG,
+            restaurant_id="R008",
+            limit=8,
+            session_factory=sf,
+        )
+        assert limited.total_returned == 8
+        assert limited.total_eligible == 25
+        assert "8 of 25" in limited.message
+        assert "omitted by the requested limit" in limited.message
+
+    def test_agent_menu_limit_defaults_to_25_and_preserves_smaller_requests(
+        self,
+    ) -> None:
+        default_args = agent_service._MenuArgs.model_validate(
+            {"restaurant_id": "R008"}
+        )
+        limited_args = agent_service._MenuArgs.model_validate(
+            {"restaurant_id": "R008", "limit": 8}
+        )
+        with pytest.raises(ValidationError):
+            agent_service._MenuArgs.model_validate(
+                {"restaurant_id": "R008", "limit": 26}
+            )
+
+        menu_declaration = next(
+            declaration
+            for declaration in agent_service._tool_declarations().function_declarations
+            if declaration.name == "get_menu"
+        )
+        assert default_args.limit == 25
+        assert limited_args.limit == 8
+        assert (
+            menu_declaration.parameters_json_schema["properties"]["limit"][
+                "maximum"
+            ]
+            == 25
+        )
+        assert "8 of 25" in agent_service._summary(
+            "get_menu",
+            {"total_returned": 8, "total_eligible": 25},
+        )
 
     @pytest.mark.parametrize("bad_limit", [0, -1, 51])
     def test_invalid_restaurant_limit_rejected(self, test_db, bad_limit: int) -> None:

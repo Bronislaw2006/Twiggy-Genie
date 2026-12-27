@@ -84,5 +84,6 @@ class MenuResponse(BaseModel):
     budget_source: str
     dishes: list[DishSummary]
     total_returned: int
+    total_eligible: int
     message: str
 
