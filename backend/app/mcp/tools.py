@@ -66,6 +66,27 @@ def register_mcp_tools(
                 description="Optional cuisine filter (case-insensitive exact match)."
             ),
         ] = None,
+        restaurant_name: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional exact restaurant-name filter. Use this for a "
+                    "restaurant named by the user; do not pass a restaurant "
+                    "name as cuisine."
+                )
+            ),
+        ] = None,
+        dish_name: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional exact menu-dish name filter. Use for a "
+                    "specifically requested dish; do not pass a dish name "
+                    "as cuisine. Parenthetical menu variants of an exact "
+                    "dish name are included."
+                )
+            ),
+        ] = None,
         minimum_rating: Annotated[
             Decimal | None,
             Field(
@@ -118,6 +139,8 @@ def register_mcp_tools(
                     user_id=user_id,
                     city=city,
                     cuisine=cuisine,
+                    restaurant_name=restaurant_name,
+                    dish_name=dish_name,
                     minimum_rating=minimum_rating,
                     maximum_price_band=maximum_price_band,
                     open_now=open_now,

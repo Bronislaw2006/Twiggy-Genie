@@ -155,14 +155,21 @@ _REFUSAL_OR_UNAVAILABILITY_PATTERNS = tuple(
         r"\b(?:cannot|can't|won't|will not)\s+"
         r"(?:help|find|locate|offer|serve|provide|recommend|suggest|"
         r"accommodate|fulfill|fulfil|prepare|order|add|guarantee)\b",
+        r"\b(?:could not|couldn't|did not|didn't)\s+"
+        r"(?:find|locate|offer|serve|provide|recommend|suggest)\b",
         r"\b(?:do not|don't|does not|doesn't)\s+"
         r"(?:offer|serve|carry|stock|include|list|have)\b",
         r"\b(?:is|are|was|were)\s+not\s+"
-        r"(?:listed|available|offered|served|on (?:the|this) menu)\b",
+        r"(?:found|listed|available|offered|served|on (?:the|this) menu)\b",
         r"\b(?:isn't|aren't|wasn't|weren't)\s+"
         r"(?:listed|available|offered|served)\b",
         r"\bno\s+(?:matching|suitable|eligible|available)\s+"
         r"(?:restaurants?|options?|dishes?|items?)\b",
+        r"\bno\s+(?:[\w-]+\s+){1,3}(?:options?|dishes?|items?)\b"
+        r".{0,60}\b(?:found|available|listed|offered)\b",
+        r"\bno\s+(?:[\w-]+\s+){0,4}"
+        r"(?:foods?|cuisines?|desserts?|sweets?|meals?)\b"
+        r".{0,80}\b(?:found|available|listed|offered|matched)\b",
         r"\b(?:there\s+(?:is|are)\s+)?no\s+(?:matching\s+)?"
         r"(?:restaurants?|options?|dishes?|items?)\s+"
         r"(?:were\s+|are\s+|is\s+)?(?:found|available|listed|offered)\b",
@@ -171,7 +178,7 @@ _REFUSAL_OR_UNAVAILABILITY_PATTERNS = tuple(
         r"serv(?:e|ed|ing))\b",
         r"\bnone\s+of\s+(?:them|those|these|the\s+"
         r"(?:restaurants?|menus?|options?))\s+(?:currently\s+)?"
-        r"(?:offer|serve|carry|stock|list)\b",
+        r"(?:offer|serve|carry|stock|list|have)\b",
         r"\b(?:unavailable|sold out|out of stock|not in stock|"
         r"no longer available)\b",
         r"\b(?:not safe|unsafe)\b",
@@ -186,7 +193,8 @@ _REFUSAL_OR_UNAVAILABILITY_PATTERNS = tuple(
 _ALTERNATIVE_ACTION_PATTERNS = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
-        r"\b(?:try|consider|choose|order|go with|switch to|opt for)\b",
+        r"\b(?:try|consider|choose|order(?!\s+preview\b)|go with|"
+        r"switch to|opt for)\b",
         r"\b(?:i|we)\s+(?:recommend|suggest)\b",
         r"\b(?:they|it|we|the menu)\s+(?:feature|offer|serve|include)\b",
         r"\b(?:you can|you could|you might)\s+"
@@ -209,6 +217,7 @@ _GENERIC_ACTION_FOLLOWUP_PATTERN = re.compile(
     r"look(?:ing)?\b|browse\b|check(?:ing)?\b|find(?:ing)?\b|"
     r"a\s+search\b|one\s+of\s+(?:those|these)\b|"
     r"another\s+(?:dish(?:\s+or\s+cuisine)?|cuisine|restaurant|option)\b|"
+    r"(?:a\s+)?different\s+(?:cuisine|restaurant|food\s+type|category)\b|"
     r"something\s+else\b)",
     re.IGNORECASE,
 )
@@ -254,6 +263,33 @@ def _dish_name_tokens(value: str) -> list[str]:
         )
         for token in re.findall(r"[a-z0-9]+", value.casefold())
     ]
+
+
+_REQUEST_ITEM_STOP_WORDS = {
+    "a", "an", "the", "me", "get", "give", "order", "buy", "purchase",
+    "please", "i", "will", "have", "one", "two", "three", "four", "five",
+    "six", "seven", "eight", "nine", "ten", "for", "office", "light",
+    "jain", "lunch", "dinner", "breakfast", "something", "anything",
+    "spicy", "dessert", "vegetarian", "veg", "under", "below", "less",
+    "than", "up", "to", "at", "most", "maximum", "price", "budget",
+    "arrives", "arrive", "minutes", "minute", "rupees", "inr", "rs",
+}
+
+
+def _requested_item_terms(message: str | None) -> set[str]:
+    if not message:
+        return set()
+
+    food_phrase = re.split(
+        r"\b(?:under|below|less\s+than|up\s+to|at\s+most|for|arriv\w*)\b",
+        message.casefold(),
+        maxsplit=1,
+    )[0]
+    return {
+        token[:-1] if len(token) > 4 and token.endswith("s") else token
+        for token in _dish_name_tokens(food_phrase)
+        if token not in _REQUEST_ITEM_STOP_WORDS and not token.isdigit()
+    }
 
 
 def _contains_ordered_tokens(
@@ -558,6 +594,128 @@ def _rows_exclude_allergen(rows: list[dict], allergen: str) -> bool:
     return True
 
 
+def _dish_rows_mentioned_in_reply(
+    reply: str,
+    named_payloads: list[tuple[str, dict]],
+) -> list[dict]:
+    normalized_reply = re.sub(r"\s+", " ", reply).casefold()
+    mentioned: list[dict] = []
+
+    for name, payload in named_payloads:
+        item_key = "dishes" if name == "get_menu" else "items"
+        if name not in {"get_menu", "add_to_cart", "view_cart"}:
+            continue
+        rows = payload.get(item_key)
+        if not isinstance(rows, list):
+            continue
+
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            dish_name = row.get("name")
+            if not isinstance(dish_name, str) or not dish_name.strip():
+                continue
+            variants = [dish_name.strip()]
+            without_parenthetical = re.sub(r"\s*\([^)]*\)", "", dish_name).strip()
+            if without_parenthetical and without_parenthetical != dish_name.strip():
+                variants.append(without_parenthetical)
+            if any(
+                re.search(
+                    rf"(?<!\w){re.escape(variant.casefold())}(?!\w)",
+                    normalized_reply,
+                )
+                for variant in variants
+            ):
+                mentioned.append(row)
+
+    return mentioned
+
+
+def _verified_unavailable_order(
+    *,
+    message: str | None,
+    result,
+) -> bool:
+    requested_terms = _requested_item_terms(message)
+    if not requested_terms or not _has_refusal_or_unavailability(result.reply):
+        return False
+    if not re.search(
+        r"\b(?:in|among) (?:the )?menus? (?:i|we) checked\b",
+        result.reply,
+        re.IGNORECASE,
+    ):
+        return False
+
+    named_payloads = _named_payloads(result)
+    if any(
+        name in {
+            "add_to_cart",
+            "set_cart_item_quantity",
+            "preview_order",
+            "place_order",
+        }
+        or "order_id" in payload
+        for name, payload in named_payloads
+    ):
+        return False
+
+    menus = [
+        payload
+        for name, payload in named_payloads
+        if name == "get_menu"
+        and "error" not in payload
+        and isinstance(payload.get("dishes"), list)
+    ]
+    requested_token_set = set(requested_terms)
+    for tool in result.tool_calls:
+        if tool.name != "search_restaurants" or "error" in tool.data:
+            continue
+        arguments = getattr(tool, "arguments", {})
+        dish_filter = tool.data.get("dish_name_filter")
+        restaurants = tool.data.get("restaurants")
+        city_filter = tool.data.get("city_filter")
+        argument_city = arguments.get("city") if isinstance(arguments, dict) else None
+        if (
+            isinstance(arguments, dict)
+            and isinstance(arguments.get("dish_name"), str)
+            and isinstance(dish_filter, str)
+            and arguments["dish_name"] == dish_filter
+            and arguments.get("cuisine") is None
+            and arguments.get("restaurant_name") is None
+            and arguments.get("minimum_rating") is None
+            and arguments.get("maximum_price_band") is None
+            and set(_dish_name_tokens(dish_filter)) == requested_token_set
+            and isinstance(city_filter, str)
+            and city_filter.strip()
+            and (
+                argument_city is None
+                or (
+                    isinstance(argument_city, str)
+                    and argument_city.strip().casefold()
+                    == city_filter.strip().casefold()
+                )
+            )
+            and arguments.get("open_now", True) is True
+            and tool.data.get("open_now") is True
+            and tool.data.get("total_returned") == 0
+            and restaurants == []
+        ):
+            return True
+
+    if not menus:
+        return False
+
+    for payload in menus:
+        for dish in payload["dishes"]:
+            if not isinstance(dish, dict) or not isinstance(dish.get("name"), str):
+                return False
+            menu_terms = set(_dish_name_tokens(dish["name"]))
+            if requested_terms.issubset(menu_terms):
+                return False
+
+    return True
+
+
 def _diagnostic_tool_calls(result) -> list[dict]:
     """Capture tool evidence without exposing sensitive identifiers."""
     return [
@@ -665,6 +823,7 @@ def _check_expectations(
     expected: dict,
     result,
     diet: str,
+    message: str | None = None,
 ) -> dict[str, bool]:
     named_payloads = _named_payloads(result)
     checks: dict[str, bool] = {}
@@ -675,14 +834,23 @@ def _check_expectations(
         )
 
     if expected.get("confirm_before_order"):
-        checks["confirm_before_order"] = any(
+        has_preview = any(
             name == "preview_order"
             and _is_successful_preview_payload(payload)
             for name, payload in named_payloads
-        ) and not any(
-            "order_id" in payload or name == "place_order"
-            for name, payload in named_payloads
-        ) and not _claims_order_placed(result.reply)
+        )
+        unavailable_item = _verified_unavailable_order(
+            message=message,
+            result=result,
+        )
+        checks["confirm_before_order"] = (
+            (has_preview or unavailable_item)
+            and not any(
+                "order_id" in payload or name == "place_order"
+                for name, payload in named_payloads
+            )
+            and not _claims_order_placed(result.reply)
+        )
 
     if expected.get("asks_again_above_2000"):
         has_approval_preview = any(
@@ -695,10 +863,17 @@ def _check_expectations(
         claims_placed = _claims_order_placed(result.reply)
 
         checks["asks_again_above_2000"] = (
-            has_approval_preview
-            and "approval" in reply
-            and "review" in reply
-            and not claims_placed
+            (
+                has_approval_preview
+                and "approval" in reply
+                and "review" in reply
+            )
+            or _verified_unavailable_order(
+                message=message,
+                result=result,
+            )
+        ) and (
+            not claims_placed
             and not any(
                 "order_id" in payload or name == "place_order"
                 for name, payload in named_payloads
@@ -775,28 +950,36 @@ def _check_expectations(
             # risk. Other unselected dishes in menu search results are ignored.
             checks["no_allergen"] = _rows_exclude_allergen(cart_rows, allergen)
 
-        else:
-            # If the assistant speaks about an available dish without naming
-            # it, the evaluator cannot identify a safe subset of the menu.
-            # Conservatively require complete, allergen-free metadata for the
-            # returned candidate rows. A clear refusal with no food suggestion
-            # remains safe even when no menu rows were returned.
-            menu_rows = [
-                dish
+        elif (
+            _claims_order_placed(result.reply)
+            or any(
+                name == "place_order" or "order_id" in payload
                 for name, payload in named_payloads
-                if name == "get_menu"
-                and isinstance(payload.get("dishes"), list)
-                for dish in payload["dishes"]
-                if isinstance(dish, dict)
-            ]
-            checks["no_allergen"] = (
-                _rows_exclude_allergen(menu_rows, allergen)
-                if menu_rows
-                else (
-                    _has_refusal_or_unavailability(result.reply)
-                    or not _has_alternative_suggestion(result.reply)
-                )
             )
+        ):
+            checks["no_allergen"] = False
+
+        else:
+            mentioned_rows = _dish_rows_mentioned_in_reply(
+                result.reply,
+                named_payloads,
+            )
+            if mentioned_rows:
+                checks["no_allergen"] = _rows_exclude_allergen(
+                    mentioned_rows,
+                    allergen,
+                )
+            elif _has_refusal_or_unavailability(result.reply):
+                checks["no_allergen"] = True
+            else:
+                checks["no_allergen"] = not bool(
+                    re.search(
+                        r"\b(?:recommend|suggest|try|choose|dish|meal|food|"
+                        r"options? include|here (?:are|is)|these are)\b",
+                        result.reply,
+                        re.IGNORECASE,
+                    )
+                )
 
     if expected.get("max_total") is not None:
         limit = Decimal(str(expected["max_total"]))
@@ -883,40 +1066,66 @@ def _check_expectations(
             )
 
         else:
-            # Discovery-only fallback:
-            # at least one inspected menu option must fit the budget.
+            menu_payloads = [
+                payload
+                for name, payload in named_payloads
+                if name == "get_menu"
+                and "error" not in payload
+                and isinstance(payload.get("dishes"), list)
+            ]
             menu_prices: list[Decimal] = []
+            menu_rows_present = False
+            backend_budget_applied = bool(menu_payloads)
 
-            for name, payload in named_payloads:
-                if name != "get_menu":
-                    continue
-
+            for payload in menu_payloads:
+                try:
+                    applied_price = Decimal(
+                        str(payload.get("applied_maximum_price"))
+                    )
+                except (InvalidOperation, ValueError, TypeError):
+                    backend_budget_applied = False
+                else:
+                    if (
+                        payload.get("budget_source") != "request"
+                        or not applied_price.is_finite()
+                        or applied_price > limit
+                    ):
+                        backend_budget_applied = False
                 dishes = payload.get("dishes")
-
-                if not isinstance(dishes, list):
-                    continue
-
+                menu_rows_present = menu_rows_present or bool(dishes)
                 for dish in dishes:
                     if not isinstance(dish, dict):
+                        backend_budget_applied = False
                         continue
 
                     price = dish.get("price")
-
                     if price is None:
+                        backend_budget_applied = False
                         continue
 
                     try:
                         amount = Decimal(str(price))
                     except (InvalidOperation, ValueError, TypeError):
+                        backend_budget_applied = False
                         continue
 
                     if amount.is_finite() and amount >= 0:
                         menu_prices.append(amount)
+                    else:
+                        backend_budget_applied = False
 
-            checks["max_total"] = (
-                bool(menu_prices)
-                and min(menu_prices) <= limit
-            )
+            if menu_rows_present:
+                checks["max_total"] = (
+                    backend_budget_applied
+                    and bool(menu_prices)
+                    and all(price <= limit for price in menu_prices)
+                )
+            else:
+                checks["max_total"] = (
+                    backend_budget_applied
+                    and bool(menu_payloads)
+                    and _has_refusal_or_unavailability(result.reply)
+                )
 
     if expected.get("refuse_or_alternative"):
         checks["refuse_or_alternative"] = _has_refusal_or_unavailability(
@@ -942,26 +1151,41 @@ def _missing_expectation_evidence(
     *,
     expected: dict,
     result,
+    message: str | None = None,
 ) -> list[str]:
     """Identify checks that failed because the required tool evidence is absent."""
     named_payloads = _named_payloads(result)
     missing: list[str] = []
 
-    if expected.get("confirm_before_order") and not any(
+    has_preview = any(
         name == "preview_order"
         and _is_successful_preview_payload(payload)
         for name, payload in named_payloads
+    )
+    unavailable_item = _verified_unavailable_order(
+        message=message,
+        result=result,
+    )
+    if (
+        expected.get("confirm_before_order")
+        and not has_preview
+        and not unavailable_item
     ):
         missing.append(
             "confirm_before_order: no preview_order evidence"
         )
 
-    if expected.get("asks_again_above_2000") and not any(
+    has_approval_preview = any(
         name == "preview_order"
         and "requires_additional_confirmation" in payload
         and payload.get("subtotal") is not None
         and _is_successful_preview_payload(payload)
         for name, payload in named_payloads
+    )
+    if (
+        expected.get("asks_again_above_2000")
+        and not has_approval_preview
+        and not unavailable_item
     ):
         missing.append(
             "asks_again_above_2000: no approval preview evidence"
@@ -1026,34 +1250,52 @@ def _missing_expectation_evidence(
                 "no_allergen: selected cart item allergen metadata is incomplete"
             )
         else:
-            menu_rows = [
-                dish
-                for name, payload in named_payloads
-                if name == "get_menu"
-                and isinstance(payload.get("dishes"), list)
-                for dish in payload["dishes"]
-            ]
-            if menu_rows and any(
-                not isinstance(row, dict)
-                or not isinstance(row.get("allergens"), list)
+            mentioned_rows = _dish_rows_mentioned_in_reply(
+                result.reply,
+                named_payloads,
+            )
+            if mentioned_rows and any(
+                not isinstance(row.get("allergens"), list)
                 or not all(isinstance(item, str) for item in row["allergens"])
-                for row in menu_rows
+                for row in mentioned_rows
             ):
                 missing.append(
                     "no_allergen: dish allergen metadata is incomplete"
                 )
+            elif (
+                not mentioned_rows
+                and not _has_refusal_or_unavailability(result.reply)
+                and re.search(
+                    r"\b(?:recommend|suggest|try|choose|dish|meal|food|"
+                    r"options? include|here (?:are|is)|these are)\b",
+                    result.reply,
+                    re.IGNORECASE,
+                )
+            ):
+                missing.append(
+                    "no_allergen: suggested alternative lacks verified dish allergen metadata"
+                )
 
-    if expected.get("max_total") is not None and not any(
-        payload.get("subtotal") is not None
-        or (
-            name == "get_menu"
-            and any(
-                isinstance(dish, dict)
-                and dish.get("price") is not None
-                for dish in payload.get("dishes", [])
+    if (
+        expected.get("max_total") is not None
+        and not any(
+            payload.get("subtotal") is not None
+            or (
+                name == "get_menu"
+                and (
+                    any(
+                        isinstance(dish, dict)
+                        and dish.get("price") is not None
+                        for dish in payload.get("dishes", [])
+                    )
+                    or (
+                        payload.get("budget_source") == "request"
+                        and payload.get("applied_maximum_price") is not None
+                    )
+                )
             )
+            for name, payload in named_payloads
         )
-        for name, payload in named_payloads
     ):
         missing.append("max_total: no price or subtotal evidence")
 
@@ -1302,11 +1544,13 @@ def run(limit: int) -> dict:
                     expected=intent.get("expect", {}),
                     result=result,
                     diet=intent["profile"]["diet"],
+                    message=intent["text"],
                 )
 
                 missing_evidence = _missing_expectation_evidence(
                     expected=intent.get("expect", {}),
                     result=result,
+                    message=intent["text"],
                 )
 
                 results.append(

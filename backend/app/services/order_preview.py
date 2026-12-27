@@ -152,19 +152,20 @@ def build_current_cart_snapshot(
                 "A cart item has an invalid quantity."
             )
 
-        dish_allergens = list(row["allergens"] or [])
+        raw_dish_allergens = row["allergens"]
         eligibility_reasons = cart_service._evaluate_item_eligibility(
             diet=diet,
             forbidden_allergens=forbidden_allergens,
             restaurant_is_open=bool(restaurant_row["is_open"]),
             veg_type=row["veg_type"],
             jain_friendly=bool(row["jain_friendly"]),
-            dish_allergens=dish_allergens,
+            dish_allergens=raw_dish_allergens,
         )
         if eligibility_reasons:
             raise OrderPreviewInvalidCartError(
                 "One or more cart items are no longer eligible."
             )
+        dish_allergens = list(raw_dish_allergens)
 
         unit_price = _money(row["price"])
         line_total = cart_service._quantize_money(unit_price * quantity)

@@ -49,6 +49,7 @@ class SearchRestaurantsResponse(BaseModel):
     total_returned: int
     eta_status: str
     message: str
+    dish_name_filter: str | None = None
 
 
 class DishSummary(BaseModel):

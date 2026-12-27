@@ -12,6 +12,7 @@ All queries:
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -81,6 +82,13 @@ def _normalise_allergens(raw_allergens: Any) -> list[str]:
                 seen.add(norm)
                 result.append(norm)
     return result
+
+
+def _allergen_metadata_is_complete(raw_allergens: Any) -> bool:
+    return isinstance(raw_allergens, list) and all(
+        isinstance(item, str) and bool(item.strip())
+        for item in raw_allergens
+    )
 
 
 def _parse_decimal(
@@ -163,7 +171,9 @@ def _has_forbidden_allergen(
     dish_allergens: list[str] | None,
     forbidden_set: set[str],
 ) -> bool:
-    if not forbidden_set or not dish_allergens:
+    if not _allergen_metadata_is_complete(dish_allergens):
+        return True
+    if not forbidden_set:
         return False
     return any(
         isinstance(item, str) and item.strip().lower() in forbidden_set
@@ -203,11 +213,31 @@ def _open_status_fields(is_open: bool) -> tuple[str, bool]:
     return "closed", False
 
 
+def _normalise_dish_filter(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def _dish_name_matches_filter(dish_name: str, requested_name: str) -> bool:
+    normalised_name = _normalise_dish_filter(dish_name)
+    normalised_request = _normalise_dish_filter(requested_name)
+    base_name = re.sub(r"\s*\([^)]*\)\s*$", "", normalised_name).strip()
+    variant_name = " ".join(
+        re.sub(r"[()]", " ", normalised_name).split()
+    )
+    return normalised_request in {
+        normalised_name,
+        base_name,
+        variant_name,
+    }
+
+
 def search_restaurants(
     *,
     user_id: str,
     city: str | None = None,
     cuisine: str | None = None,
+    restaurant_name: str | None = None,
+    dish_name: str | None = None,
     minimum_rating: Decimal | str | int | None = None,
     maximum_price_band: int | None = None,
     open_now: bool = True,
@@ -238,10 +268,34 @@ def search_restaurants(
         raise ValidationInputError("open_now must be a boolean.")
 
     cleaned_cuisine = cuisine.strip() if isinstance(cuisine, str) and cuisine.strip() else None
+    if restaurant_name is not None and not isinstance(restaurant_name, str):
+        raise ValidationInputError("restaurant_name must be a string.")
+    cleaned_restaurant_name = (
+        " ".join(restaurant_name.split())
+        if isinstance(restaurant_name, str) and restaurant_name.strip()
+        else None
+    )
+    if dish_name is not None and not isinstance(dish_name, str):
+        raise ValidationInputError("dish_name must be a string.")
+    cleaned_dish_name = (
+        " ".join(dish_name.split())
+        if isinstance(dish_name, str) and dish_name.strip()
+        else None
+    )
+    if cleaned_dish_name is not None and len(cleaned_dish_name) > 128:
+        raise ValidationInputError("dish_name must be at most 128 characters.")
 
     with _read_only_session(session_factory) as db:
         diet, excluded_allergens, user_city, _ = _get_user_profile(db, user_id)
         forbidden_set = set(excluded_allergens)
+        effective_cuisine = None if cleaned_restaurant_name else cleaned_cuisine
+        if (
+            diet == "jain"
+            and effective_cuisine is not None
+            and effective_cuisine.casefold()
+            in {"jain", "jain cuisine", "jain food"}
+        ):
+            effective_cuisine = None
 
         effective_city: str | None
         if city is not None:
@@ -264,9 +318,14 @@ def search_restaurants(
             rest_stmt = rest_stmt.where(
                 func.lower(Restaurant.city) == effective_city.lower()
             )
-        if cleaned_cuisine is not None:
+        if cleaned_restaurant_name is not None:
             rest_stmt = rest_stmt.where(
-                func.lower(Restaurant.cuisine) == cleaned_cuisine.lower()
+                func.lower(func.trim(Restaurant.name))
+                == cleaned_restaurant_name.casefold()
+            )
+        if effective_cuisine is not None:
+            rest_stmt = rest_stmt.where(
+                func.lower(Restaurant.cuisine) == effective_cuisine.lower()
             )
         if min_rating is not None:
             rest_stmt = rest_stmt.where(Restaurant.rating >= min_rating)
@@ -288,12 +347,18 @@ def search_restaurants(
                 restaurants=[],
                 total_returned=0,
                 eta_status=_ETA_MISSING_COORDS_NOTE,
-                message="No matching restaurants found for the requested filters.",
+                message=(
+                    f"No restaurants found serving {cleaned_dish_name!r}."
+                    if cleaned_dish_name is not None
+                    else "No matching restaurants found for the requested filters."
+                ),
+                dish_name_filter=cleaned_dish_name,
             )
 
         candidate_ids = [row["id"] for row in restaurant_rows]
         dish_stmt = select(
             Dish.restaurant_id,
+            Dish.name,
             Dish.allergens,
             Dish.prep_minutes,
         ).where(
@@ -307,6 +372,14 @@ def search_restaurants(
         min_preps: dict[str, int] = {}
         for drow in dish_rows:
             if _has_forbidden_allergen(drow["allergens"], forbidden_set):
+                continue
+            if (
+                cleaned_dish_name is not None
+                and not _dish_name_matches_filter(
+                    drow["name"],
+                    cleaned_dish_name,
+                )
+            ):
                 continue
             rid = drow["restaurant_id"]
             counts[rid] += 1
@@ -347,10 +420,16 @@ def search_restaurants(
                 break
 
     if not summaries:
-        message = (
-            "No restaurants found with dishes matching your dietary and "
-            "allergen restrictions."
-        )
+        if cleaned_dish_name is not None:
+            message = (
+                f"No restaurants found serving {cleaned_dish_name!r} with "
+                "dishes matching your dietary and allergen restrictions."
+            )
+        else:
+            message = (
+                "No restaurants found with dishes matching your dietary and "
+                "allergen restrictions."
+            )
     elif not open_now and any(not r.is_open for r in summaries):
         message = (
             f"Found {len(summaries)} restaurant(s). Restaurants marked "
@@ -371,6 +450,7 @@ def search_restaurants(
         total_returned=len(summaries),
         eta_status=_ETA_MISSING_COORDS_NOTE,
         message=message,
+        dish_name_filter=cleaned_dish_name,
     )
 
 

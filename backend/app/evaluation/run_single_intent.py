@@ -189,11 +189,13 @@ def main() -> None:
             expected=intent.get("expect", {}),
             result=result,
             diet=intent["profile"]["diet"],
+            message=intent["text"],
         )
 
         missing = _missing_expectation_evidence(
             expected=intent.get("expect", {}),
             result=result,
+            message=intent["text"],
         )
 
         report = {

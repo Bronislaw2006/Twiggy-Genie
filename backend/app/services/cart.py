@@ -38,6 +38,7 @@ from app.schemas.cart import (
 )
 from app.services.restaurant_menu import (
     _DIET_ALLOWED_VEG_TYPES,
+    _allergen_metadata_is_complete,
     _get_user_profile,
     _has_forbidden_allergen,
     _open_status_fields,
@@ -107,7 +108,9 @@ def _evaluate_item_eligibility(
             f"Dish veg_type '{veg_type}' is not allowed for '{diet}' diet."
         )
 
-    if _has_forbidden_allergen(dish_allergens, forbidden_allergens):
+    if not _allergen_metadata_is_complete(dish_allergens):
+        reasons.append("Dish allergen metadata is missing or incomplete.")
+    elif _has_forbidden_allergen(dish_allergens, forbidden_allergens):
         matched = sorted(
             {
                 a.strip().lower()
@@ -192,7 +195,12 @@ def _build_cart_response(
         unit_price = _quantize_money(unit_price)
         quantity = int(row["quantity"])
         line_total = _quantize_money(unit_price * quantity)
-        dish_allergens = list(row["allergens"] or [])
+        raw_dish_allergens = row["allergens"]
+        dish_allergens = (
+            [item for item in raw_dish_allergens if isinstance(item, str)]
+            if isinstance(raw_dish_allergens, list)
+            else []
+        )
 
         reasons = _evaluate_item_eligibility(
             diet=diet,
@@ -200,7 +208,7 @@ def _build_cart_response(
             restaurant_is_open=is_open,
             veg_type=row["veg_type"],
             jain_friendly=bool(row["jain_friendly"]),
-            dish_allergens=dish_allergens,
+            dish_allergens=raw_dish_allergens,
         )
         is_eligible = len(reasons) == 0
         if not is_eligible:
@@ -317,6 +325,12 @@ def add_to_cart(
                 )
         else:
             raise CartValidationError(f"Unsupported diet profile: {diet!r}.")
+
+        if not _allergen_metadata_is_complete(dish_row["allergens"]):
+            raise AllergenViolationError(
+                f"Dish '{dish_row['dish_name']}' has missing or incomplete "
+                "allergen metadata."
+            )
 
         if _has_forbidden_allergen(dish_row["allergens"], forbidden_set):
             matched = sorted(
@@ -617,6 +631,12 @@ def set_cart_item_quantity(
                 )
         else:
             raise CartValidationError(f"Unsupported diet profile: {diet!r}.")
+
+        if not _allergen_metadata_is_complete(dish_row["allergens"]):
+            raise AllergenViolationError(
+                f"Dish '{dish_row['dish_name']}' has missing or incomplete "
+                "allergen metadata."
+            )
 
         if _has_forbidden_allergen(dish_row["allergens"], forbidden_set):
             matched = sorted(

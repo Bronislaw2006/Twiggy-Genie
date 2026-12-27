@@ -1,6 +1,12 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  formatCartItem,
+  formatCartMoney,
+  isCartResponse,
+} from "./cart-display.mjs";
+import type { CartResponse } from "./cart-display.mjs";
 
 type Account = {
   id: string;
@@ -73,7 +79,7 @@ export default function Home() {
   const [chatError, setChatError] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [toolResults, setToolResults] = useState<ToolResult[]>([]);
-  const [cart, setCart] = useState<Record<string, unknown> | null>(null);
+  const [cart, setCart] = useState<CartResponse | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [orderResult, setOrderResult] = useState<OrderResult | null>(null);
 
@@ -326,7 +332,10 @@ export default function Home() {
       setChatMessages((current) => [...current, { role: "model", content: result.reply }]);
       setToolResults(result.tool_calls);
       for (const tool of result.tool_calls) {
-        if (tool.name === "view_cart" || tool.name === "add_to_cart") {
+        if (
+          (tool.name === "view_cart" || tool.name === "add_to_cart") &&
+          isCartResponse(tool.data)
+        ) {
           setCart(tool.data);
         }
         if (tool.name === "preview_order" && typeof tool.data.preview_id === "string") {
@@ -673,18 +682,15 @@ export default function Home() {
                         {cart.is_empty ? (
                           <p className="mt-2 text-sm text-ink/60">Your cart is empty.</p>
                         ) : (
-                          <>
-                            <ul className="mt-2 space-y-1 text-sm">
-                              {((cart.items ?? []) as { name: string; quantity: number; line_total: string; is_eligible: boolean }[]).map((item, index) => (
-                                <li className="flex justify-between gap-3" key={`${item.name}-${index}`}>
-                                  <span>{item.name} × {item.quantity}{!item.is_eligible ? " · no longer eligible" : ""}</span>
-                                  <span>INR {item.line_total}</span>
-                                </li>
-                              ))}
-                            </ul>
-                            <p className="mt-3 border-t border-ink/10 pt-3 text-right text-sm font-semibold">Subtotal: INR {String(cart.subtotal)}</p>
-                          </>
+                          <ul className="mt-2 space-y-1 text-sm">
+                            {cart.items.map((item, index) => (
+                              <li className="flex justify-between gap-3" key={`${item.dish_id}-${index}`}>
+                                <span>{formatCartItem(item)}{!item.is_eligible ? " · no longer eligible" : ""}</span>
+                              </li>
+                            ))}
+                          </ul>
                         )}
+                        <p className="mt-3 border-t border-ink/10 pt-3 text-right text-sm font-semibold">Subtotal: INR {formatCartMoney(cart.subtotal)}</p>
                       </div>
                     )}
 

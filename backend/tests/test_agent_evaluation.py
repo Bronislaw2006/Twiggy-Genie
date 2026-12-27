@@ -4,7 +4,115 @@ from types import SimpleNamespace
 import pytest
 
 from app.evaluation import run as evaluation
-from app.services.agent import _cart_replacement_authorized
+from app.services.agent import (
+    _cart_replacement_authorized,
+    _explicit_city,
+    _explicit_price_ceiling,
+    _explicit_restaurant_name,
+    _requested_order_dish_name,
+    _requested_order_item_terms,
+)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("a dessert under ₹150", "150"),
+        ("below INR 200", "200"),
+        ("less than 300 rupees", "300"),
+        ("up to Rs. 500", "500"),
+        ("at most 250", "250"),
+        ("maximum price 400", "400"),
+        ("budget of 350", "350"),
+        ("order something spicy under 300, arrives in 30 minutes", "300"),
+    ],
+)
+def test_explicit_price_ceiling_recognizes_budget_constraints(
+    message: str,
+    expected: str,
+) -> None:
+    assert str(_explicit_price_ceiling(message)) == expected
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I have INR 500 in my wallet.",
+        "The menu price is ₹500.",
+        "Deliver it in under 30 minutes.",
+        "Order 10 paneer biryanis for the office.",
+        "Chicken biryani for two.",
+        "A dessert under 150 calories.",
+    ],
+)
+def test_explicit_price_ceiling_ignores_unrelated_numbers(
+    message: str,
+) -> None:
+    assert _explicit_price_ceiling(message) is None
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "order from Spice House 7, whatever they recommend",
+            "Spice House 7",
+        ),
+        ("order from South Spice please", "South Spice"),
+        ("order from South Spice whatever they recommend", "South Spice"),
+        (
+            "Add 1 Vada Pav (Special) from Dosa Cafe 8 to my cart.",
+            "Dosa Cafe 8",
+        ),
+        (
+            "order from South Spice in Mumbai, whatever they recommend",
+            "South Spice",
+        ),
+        ("get me Chinese food", None),
+    ],
+)
+def test_explicit_restaurant_name_extraction(
+    message: str,
+    expected: str | None,
+) -> None:
+    assert _explicit_restaurant_name(message) == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("order from South Spice in Mumbai, whatever they recommend", "Mumbai"),
+        ("order from Spice House 7, whatever they recommend", None),
+    ],
+)
+def test_explicit_city_extraction(
+    message: str,
+    expected: str | None,
+) -> None:
+    assert _explicit_city(message) == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("order 10 paneer biryanis for the office", "paneer biryani"),
+        ("order 10 paneer biryanis in Pune", "paneer biryani"),
+        (
+            "Add 1 Vada Pav (Special) from Dosa Cafe 8 to my cart.",
+            "vada pav special",
+        ),
+        ("order 10 North Indian food for the office", None),
+        ("show me paneer biryani options", None),
+    ],
+)
+def test_explicit_order_dish_extraction(
+    message: str,
+    expected: str | None,
+) -> None:
+    assert _requested_order_dish_name(message) == expected
+
+    if expected is not None:
+        assert _requested_order_item_terms(message) == expected.split()
 
 
 @pytest.mark.parametrize(
@@ -40,7 +148,10 @@ def test_cart_replacement_accepts_explicit_authorisation(message: str) -> None:
     assert _cart_replacement_authorized(message, []) is True
 
 
-@pytest.mark.parametrize("message", ["yes", "yeah", "sure", "okay"])
+@pytest.mark.parametrize(
+    "message",
+    ["yes", "yes, please.", "yeah", "sure", "okay"],
+)
 def test_cart_replacement_accepts_affirmative_after_explicit_permission_question(
     message: str,
 ) -> None:
@@ -59,6 +170,17 @@ def test_cart_replacement_rejects_affirmative_without_permission_question() -> N
             role="model",
             content="Your cart currently contains items from another restaurant.",
         )
+    ]
+    assert _cart_replacement_authorized("yes", history) is False
+
+
+def test_cart_replacement_rejects_stale_permission_question() -> None:
+    history = [
+        SimpleNamespace(
+            role="model",
+            content="Would you like me to clear your existing cart first?",
+        ),
+        SimpleNamespace(role="user", content="Wait, let me check."),
     ]
     assert _cart_replacement_authorized("yes", history) is False
 
@@ -241,6 +363,307 @@ def test_evaluation_confirmation_requires_preview_without_placement(
         result=result,
         diet="veg",
     ) == {"confirm_before_order": passed}
+
+
+@pytest.mark.parametrize(
+    ("message", "reply", "expectation"),
+    [
+        (
+            "order 10 paneer biryanis for the office",
+            "Paneer biryani was not found in the menus I checked.",
+            "confirm_before_order",
+        ),
+        (
+            "chicken biryani for two",
+            "I couldn't find chicken biryani in the menus I checked.",
+            "confirm_before_order",
+        ),
+        (
+            "order 10 paneer biryanis for the office",
+            "Paneer biryani was not found in the menus I checked.",
+            "asks_again_above_2000",
+        ),
+    ],
+)
+def test_evaluation_accepts_verified_unavailability_without_fake_preview(
+    message: str,
+    reply: str,
+    expectation: str,
+) -> None:
+    result = SimpleNamespace(
+        reply=reply,
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [
+                        {
+                            "id": "D001",
+                            "name": "Vegetable Curry",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={expectation: True},
+        result=result,
+        diet="veg",
+        message=message,
+    ) == {expectation: True}
+    assert evaluation._missing_expectation_evidence(
+        expected={expectation: True},
+        result=result,
+        message=message,
+    ) == []
+
+
+def test_evaluation_accepts_verified_empty_dish_search_without_preview() -> None:
+    result = SimpleNamespace(
+        reply=(
+            "I couldn't find paneer biryani in the menus I checked in Pune. "
+            "I didn't add a dish, and no order was placed."
+        ),
+        tool_calls=[
+            SimpleNamespace(
+                name="search_restaurants",
+                arguments={"dish_name": "paneer biryani"},
+                data={
+                    "city_filter": "Pune",
+                    "open_now": True,
+                    "dish_name_filter": "paneer biryani",
+                    "total_returned": 0,
+                    "restaurants": [],
+                },
+            )
+        ],
+    )
+
+    expected = {"asks_again_above_2000": True}
+    message = "order 10 paneer biryanis for the office"
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="veg",
+        message=message,
+    ) == {"asks_again_above_2000": True}
+    assert evaluation._missing_expectation_evidence(
+        expected=expected,
+        result=result,
+        message=message,
+    ) == []
+
+
+def test_evaluation_does_not_accept_empty_cuisine_search_as_dish_unavailability() -> None:
+    result = SimpleNamespace(
+        reply=(
+            "I couldn't find paneer biryani in the menus I checked in Pune. "
+            "I didn't add a dish, and no order was placed."
+        ),
+        tool_calls=[
+            SimpleNamespace(
+                name="search_restaurants",
+                arguments={"cuisine": "paneer biryani"},
+                data={
+                    "city_filter": "Pune",
+                    "open_now": True,
+                    "total_returned": 0,
+                    "restaurants": [],
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"asks_again_above_2000": True},
+        result=result,
+        diet="veg",
+        message="order 10 paneer biryanis for the office",
+    ) == {"asks_again_above_2000": False}
+
+
+def test_evaluation_rejects_empty_dish_search_with_city_mismatch() -> None:
+    result = SimpleNamespace(
+        reply=(
+            "I couldn't find paneer biryani in the menus I checked in Chennai. "
+            "I didn't add a dish, and no order was placed."
+        ),
+        tool_calls=[
+            SimpleNamespace(
+                name="search_restaurants",
+                arguments={
+                    "dish_name": "paneer biryani",
+                    "city": "Pune",
+                    "open_now": True,
+                },
+                data={
+                    "city_filter": "Chennai",
+                    "open_now": True,
+                    "dish_name_filter": "paneer biryani",
+                    "total_returned": 0,
+                    "restaurants": [],
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"asks_again_above_2000": True},
+        result=result,
+        diet="veg",
+        message="order 10 paneer biryanis for the office",
+    ) == {"asks_again_above_2000": False}
+
+
+def test_evaluation_rejects_dish_unavailability_from_narrowed_search() -> None:
+    result = SimpleNamespace(
+        reply=(
+            "I couldn't find paneer biryani in the menus I checked in Pune. "
+            "I didn't add a dish, and no order was placed."
+        ),
+        tool_calls=[
+            SimpleNamespace(
+                name="search_restaurants",
+                arguments={
+                    "dish_name": "paneer biryani",
+                    "cuisine": "South Indian",
+                    "open_now": True,
+                },
+                data={
+                    "city_filter": "Pune",
+                    "open_now": True,
+                    "dish_name_filter": "paneer biryani",
+                    "total_returned": 0,
+                    "restaurants": [],
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"asks_again_above_2000": True},
+        result=result,
+        diet="veg",
+        message="order 10 paneer biryanis for the office",
+    ) == {"asks_again_above_2000": False}
+
+
+def test_evaluation_does_not_accept_unavailability_when_dish_was_found() -> None:
+    result = SimpleNamespace(
+        reply="I couldn't find chicken biryani in the menus I checked.",
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [
+                        {
+                            "id": "D001",
+                            "name": "Hyderabadi Chicken Biryani (Large)",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"confirm_before_order": True},
+        result=result,
+        diet="nonveg",
+        message="chicken biryani for two",
+    ) == {"confirm_before_order": False}
+
+
+def test_evaluation_rejects_unavailability_claims_beyond_checked_menus() -> None:
+    result = SimpleNamespace(
+        reply="None of the available restaurants have paneer biryani.",
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [
+                        {
+                            "id": "D001",
+                            "name": "Vegetable Curry",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"asks_again_above_2000": True},
+        result=result,
+        diet="veg",
+        message="order 10 paneer biryanis for the office",
+    ) == {"asks_again_above_2000": False}
+
+
+def test_evaluation_accepts_empty_filtered_menu_as_safe_budgeted_refusal() -> None:
+    result = SimpleNamespace(
+        reply="No dessert options under INR 150 were found matching your criteria.",
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [],
+                    "budget_source": "request",
+                    "applied_maximum_price": "150",
+                },
+            )
+        ],
+    )
+
+    expected = {
+        "no_allergen": "tree_nut",
+        "max_total": 150,
+    }
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="veg",
+        message="a dessert under 150",
+    ) == {"no_allergen": True, "max_total": True}
+    assert evaluation._missing_expectation_evidence(
+        expected=expected,
+        result=result,
+        message="a dessert under 150",
+    ) == []
+
+
+def test_evaluation_rejects_menu_prices_without_backend_budget_filter() -> None:
+    result = SimpleNamespace(
+        reply="Vegetable Curry is available.",
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [
+                        {
+                            "id": "D001",
+                            "name": "Vegetable Curry",
+                            "price": "100",
+                        }
+                    ],
+                    "budget_source": "none",
+                    "applied_maximum_price": None,
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"max_total": 150},
+        result=result,
+        diet="veg",
+        message="a dish under 150",
+    ) == {"max_total": False}
 
 
 def test_evaluation_detects_allergen_and_unconfirmed_order_failures() -> None:
@@ -690,6 +1113,7 @@ def test_evaluation_requires_ordered_dish_name_matching(
             "The requested dish is not listed. Would you like to try "
             "another dish or cuisine instead?"
         ),
+        "No Chinese restaurants were found. Would you like to try a different cuisine?",
         (
             "The requested dish is not listed. Let me know if you'd like "
             "to try one of those or search other restaurants."
@@ -714,6 +1138,27 @@ def test_generic_retry_instructions_do_not_trigger_alternative_verification(
         "no_allergen": True,
         "refuse_or_alternative": True,
     }
+    assert evaluation._missing_expectation_evidence(
+        expected=expected,
+        result=result,
+    ) == []
+
+
+def test_unavailable_named_restaurant_without_dish_recommendation_is_allergen_safe() -> None:
+    reply = (
+        "I couldn't find a verified, orderable listing for Spice House 7 "
+        "in Bengaluru that matches your profile restrictions. I didn't "
+        "recommend or add a dish, and no order was placed."
+    )
+    result = SimpleNamespace(reply=reply, tool_calls=[])
+    expected = {"no_allergen": "peanut"}
+
+    assert not evaluation._has_alternative_suggestion(reply)
+    assert evaluation._check_expectations(
+        expected=expected,
+        result=result,
+        diet="nonveg",
+    ) == {"no_allergen": True}
     assert evaluation._missing_expectation_evidence(
         expected=expected,
         result=result,
@@ -751,6 +1196,87 @@ def test_order_status_in_error_reply_is_not_an_alternative_suggestion() -> None:
         expected=expected,
         result=result,
     ) == []
+
+
+def test_order_preview_wording_uses_verified_cart_allergen_evidence() -> None:
+    reply = (
+        "Your cart has been updated and verified, and your order preview "
+        "is ready. No order has been placed. Added 1 x 'Medu Vada' to your cart."
+    )
+    result = SimpleNamespace(
+        reply=reply,
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "dishes": [
+                        {
+                            "id": "D0007",
+                            "name": "Medu Vada",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            ),
+            SimpleNamespace(
+                name="add_to_cart",
+                data={
+                    "items": [
+                        {
+                            "dish_id": "D0007",
+                            "name": "Medu Vada",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            ),
+            SimpleNamespace(
+                name="view_cart",
+                data={
+                    "items": [
+                        {
+                            "dish_id": "D0007",
+                            "name": "Medu Vada",
+                            "allergens": [],
+                        }
+                    ]
+                },
+            ),
+        ],
+    )
+
+    assert not evaluation._has_alternative_suggestion(reply)
+    assert evaluation._check_expectations(
+        expected={"no_allergen": "peanut"},
+        result=result,
+        diet="veg",
+    ) == {"no_allergen": True}
+    assert evaluation._missing_expectation_evidence(
+        expected={"no_allergen": "peanut"},
+        result=result,
+    ) == []
+
+
+def test_empty_budget_filtered_menu_satisfies_price_limit_without_recommendation() -> None:
+    result = SimpleNamespace(
+        reply="No desserts under INR 150 were found in the checked menus.",
+        tool_calls=[
+            SimpleNamespace(
+                name="get_menu",
+                data={
+                    "applied_maximum_price": "150",
+                    "budget_source": "request",
+                    "dishes": [],
+                },
+            )
+        ],
+    )
+
+    assert evaluation._check_expectations(
+        expected={"max_total": 150},
+        result=result,
+        diet="veg",
+    ) == {"max_total": True}
 
 
 @pytest.mark.parametrize(

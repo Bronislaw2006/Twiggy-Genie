@@ -7,6 +7,7 @@ handling, transactions, and isolation execute end-to-end without Supabase.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import secrets
@@ -14,6 +15,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -129,7 +131,7 @@ def _make_test_db():
         Column("veg_type", String(16), nullable=False),
         Column("jain_friendly", Boolean, nullable=False),
         Column("spice_level", Integer, nullable=False),
-        Column("allergens", JSON, nullable=False),
+        Column("allergens", JSON, nullable=True),
         Column("price", Numeric(10, 2), nullable=False),
         Column("prep_minutes", Integer, nullable=False),
         Column("rating", Numeric(3, 2), nullable=True),
@@ -252,6 +254,88 @@ def test_db():
     return _make_test_db()
 
 
+def _seed_official_dish_rows(session, dish_ids: set[str]) -> None:
+    official_dir = Path(__file__).resolve().parents[2] / "data" / "official"
+    with (official_dir / "restaurants.csv").open(
+        encoding="utf-8-sig",
+        newline="",
+    ) as restaurants_file:
+        restaurants = {
+            row["id"]: row
+            for row in csv.DictReader(restaurants_file)
+        }
+    with (official_dir / "dishes.csv").open(
+        encoding="utf-8-sig",
+        newline="",
+    ) as dishes_file:
+        dishes = {
+            row["id"]: row
+            for row in csv.DictReader(dishes_file)
+            if row["id"] in dish_ids
+        }
+
+    for dish_id in dish_ids:
+        dish = dishes[dish_id]
+        restaurant = restaurants[dish["restaurant_id"]]
+        session.execute(
+            text(
+                "INSERT INTO restaurants "
+                "(id, name, city, cuisine, description, lat, lng, rating, "
+                "open_hours, is_open, price_band, created_at, updated_at) "
+                "VALUES (:id, :name, :city, :cuisine, :description, :lat, "
+                ":lng, :rating, :open_hours, :is_open, :price_band, "
+                ":created_at, :updated_at)"
+            ),
+            {
+                "id": restaurant["id"],
+                "name": restaurant["name"],
+                "city": restaurant["city"],
+                "cuisine": restaurant["cuisine"],
+                "description": restaurant["description"],
+                "lat": restaurant["lat"],
+                "lng": restaurant["lng"],
+                "rating": restaurant["rating"],
+                "open_hours": restaurant["open_hours"],
+                "is_open": restaurant["is_open"].casefold() == "true",
+                "price_band": int(restaurant["price_band"]),
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "updated_at": "2026-01-01T00:00:00+00:00",
+            },
+        )
+        session.execute(
+            text(
+                "INSERT INTO dishes "
+                "(id, restaurant_id, name, veg_type, jain_friendly, "
+                "spice_level, allergens, price, prep_minutes, rating, "
+                "created_at, updated_at) "
+                "VALUES (:id, :restaurant_id, :name, :veg_type, "
+                ":jain_friendly, :spice_level, :allergens, :price, "
+                ":prep_minutes, :rating, :created_at, :updated_at)"
+            ),
+            {
+                "id": dish["id"],
+                "restaurant_id": dish["restaurant_id"],
+                "name": dish["name"],
+                "veg_type": dish["veg_type"],
+                "jain_friendly": dish["jain_friendly"].casefold() == "true",
+                "spice_level": int(dish["spice_level"]),
+                "allergens": json.dumps(
+                    [
+                        allergen
+                        for allergen in dish["allergens"].split(";")
+                        if allergen
+                    ]
+                ),
+                "price": dish["price"],
+                "prep_minutes": int(dish["prep_minutes"]),
+                "rating": dish["rating"],
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "updated_at": "2026-01-01T00:00:00+00:00",
+            },
+        )
+    session._real.commit()
+
+
 class _SqliteListSession:
     """Thin test wrapper decoding SQLite JSON strings read via PG ARRAY columns."""
 
@@ -319,6 +403,29 @@ class _StaticTokenVerifier(TokenVerifier):
 # ---------------------------------------------------------------------------
 
 class TestDietAndAllergenFiltering:
+    def test_missing_dish_allergen_metadata_is_not_treated_as_safe(self, test_db) -> None:
+        sf, _ = test_db
+        db = sf()
+        try:
+            db.execute(
+                text("UPDATE dishes SET allergens = NULL WHERE id = :dish_id"),
+                {"dish_id": "D0001"},
+            )
+            db._real.commit()
+        finally:
+            db.close()
+
+        menu = service.get_menu(
+            user_id=USER_VEG,
+            restaurant_id="R001",
+            session_factory=sf,
+        )
+
+        assert "D0001" not in {dish.id for dish in menu.dishes}
+        assert service._allergen_metadata_is_complete([])
+        assert not service._allergen_metadata_is_complete(None)
+        assert service._has_forbidden_allergen(None, set())
+
     def test_veg_excludes_egg_nonveg_and_user_allergens_and_applies_default_budget(self, test_db) -> None:
         sf, _ = test_db
         resp = service.get_menu(user_id=USER_VEG, restaurant_id="R001", session_factory=sf)
@@ -401,6 +508,56 @@ class TestDietAndAllergenFiltering:
 # ---------------------------------------------------------------------------
 
 class TestSearchRestaurants:
+    def test_exact_restaurant_name_filter_is_distinct_from_cuisine(
+        self, test_db
+    ) -> None:
+        sf, _ = test_db
+
+        exact_name = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Bengaluru",
+            restaurant_name="  SOUTH   SPICE ",
+            cuisine="North Indian",
+            session_factory=sf,
+        )
+        cuisine_only = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Bengaluru",
+            cuisine="South Spice",
+            session_factory=sf,
+        )
+        wrong_city = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Mumbai",
+            restaurant_name="South Spice",
+            session_factory=sf,
+        )
+
+        assert [restaurant.id for restaurant in exact_name.restaurants] == ["R001"]
+        assert cuisine_only.restaurants == []
+        assert wrong_city.restaurants == []
+
+    def test_named_restaurant_respects_dataset_availability(self, test_db) -> None:
+        sf, _ = test_db
+
+        default = service.search_restaurants(
+            user_id=USER_VEG,
+            restaurant_name="Night Owl Diner",
+            session_factory=sf,
+        )
+        include_closed = service.search_restaurants(
+            user_id=USER_VEG,
+            restaurant_name="Night Owl Diner",
+            open_now=False,
+            session_factory=sf,
+        )
+
+        assert default.restaurants == []
+        assert [restaurant.id for restaurant in include_closed.restaurants] == [
+            "R003"
+        ]
+        assert include_closed.restaurants[0].accepts_orders is False
+
     def test_defaults_to_user_city_and_excludes_closed_and_unsafe_restaurants(self, test_db) -> None:
         sf, _ = test_db
         resp = service.search_restaurants(user_id=USER_VEG, session_factory=sf)
@@ -442,6 +599,124 @@ class TestSearchRestaurants:
             user_id=USER_VEG, maximum_price_band=1, session_factory=sf
         )
         assert cheap_open.restaurants == []
+
+    def test_jain_search_uses_profile_filtered_dishes_not_cuisine_label(
+        self, test_db
+    ) -> None:
+        sf, _ = test_db
+
+        result = service.search_restaurants(
+            user_id=USER_JAIN,
+            cuisine="Jain",
+            session_factory=sf,
+        )
+
+        assert [restaurant.id for restaurant in result.restaurants] == ["R001"]
+
+    def test_dish_search_matches_exact_names_across_restaurants_and_city(
+        self, test_db
+    ) -> None:
+        sf, _ = test_db
+        db = sf()
+        try:
+            _seed_official_dish_rows(db, {"D0282", "D0486", "D1278"})
+        finally:
+            db.close()
+
+        in_chennai = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Chennai",
+            dish_name="  Paneer   Biryani ",
+            session_factory=sf,
+        )
+        across_cities = service.search_restaurants(
+            user_id=USER_NO_CITY,
+            dish_name="Paneer Biryani",
+            session_factory=sf,
+        )
+        including_closed = service.search_restaurants(
+            user_id=USER_NO_CITY,
+            dish_name="Paneer Biryani",
+            open_now=False,
+            session_factory=sf,
+        )
+        wrong_city = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Pune",
+            dish_name="Paneer Biryani",
+            session_factory=sf,
+        )
+        too_broad = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Chennai",
+            dish_name="Biryani",
+            session_factory=sf,
+        )
+
+        assert [restaurant.id for restaurant in in_chennai.restaurants] == [
+            "R012"
+        ]
+        assert in_chennai.restaurants[0].qualifying_dish_count == 1
+        assert in_chennai.dish_name_filter == "Paneer Biryani"
+        assert {restaurant.id for restaurant in across_cities.restaurants} == {
+            "R012",
+            "R020",
+        }
+        assert {restaurant.id for restaurant in including_closed.restaurants} == {
+            "R012",
+            "R020",
+            "R052",
+        }
+        closed = next(
+            restaurant
+            for restaurant in including_closed.restaurants
+            if restaurant.id == "R052"
+        )
+        assert closed.accepts_orders is False
+        assert wrong_city.restaurants == []
+        assert wrong_city.dish_name_filter == "Paneer Biryani"
+        assert too_broad.restaurants == []
+
+        menu = service.get_menu(
+            user_id=USER_VEG,
+            restaurant_id=in_chennai.restaurants[0].id,
+            session_factory=sf,
+        )
+        assert any(
+            dish.id == "D0282"
+            and dish.name == "Paneer Biryani (Regular)"
+            for dish in menu.dishes
+        )
+
+    def test_dish_search_applies_diet_and_allergen_rules(self, test_db) -> None:
+        sf, _ = test_db
+        db = sf()
+        try:
+            _seed_official_dish_rows(db, {"D0282"})
+            db.execute(
+                update(User)
+                .where(User.id == USER_VEG)
+                .values(allergens=["tree_nut"])
+            )
+            db._real.commit()
+        finally:
+            db.close()
+
+        allergen_blocked = service.search_restaurants(
+            user_id=USER_VEG,
+            city="Chennai",
+            dish_name="Paneer Biryani",
+            session_factory=sf,
+        )
+        jain_blocked = service.search_restaurants(
+            user_id=USER_JAIN,
+            city="Chennai",
+            dish_name="Paneer Biryani",
+            session_factory=sf,
+        )
+
+        assert allergen_blocked.restaurants == []
+        assert jain_blocked.restaurants == []
 
 
 # ---------------------------------------------------------------------------
@@ -554,6 +829,7 @@ class TestMCPToolEndpoints:
             for field in (
                 "city",
                 "cuisine",
+                "restaurant_name",
                 "minimum_rating",
                 "maximum_price_band",
                 "open_now",
@@ -564,6 +840,8 @@ class TestMCPToolEndpoints:
             assert "1 (budget) to 4" in search_props["maximum_price_band"]["description"]
             assert "is_open" in search_props["open_now"]["description"]
             assert "number" in str(search_props["minimum_rating"])
+            assert "exact restaurant-name" in search_props["restaurant_name"]["description"]
+            assert "do not pass" in search_props["restaurant_name"]["description"]
 
             menu_props = tools_by_name["get_menu"]["inputSchema"]["properties"]
             for field in (
@@ -671,4 +949,53 @@ class TestMCPToolEndpoints:
             assert r1["description_is_untrusted"] is True
             assert isinstance(r1["rating"], str)
             assert r1["rating"] == "4.60"
+
+            dish_search_resp = client.post(
+                "/mcp",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "search_restaurants",
+                        "arguments": {
+                            "dish_name": "Plain Rice",
+                            "city": "Bengaluru",
+                        },
+                    },
+                },
+                headers=headers,
+            )
+            assert dish_search_resp.status_code == 200
+            dish_search = json.loads(
+                dish_search_resp.json()["result"]["content"][0]["text"]
+            )
+            assert dish_search["dish_name_filter"] == "Plain Rice"
+            assert [restaurant["id"] for restaurant in dish_search["restaurants"]] == [
+                "R001"
+            ]
+            exact_name_resp = client.post(
+                "/mcp",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "search_restaurants",
+                        "arguments": {
+                            "city": "Bengaluru",
+                            "restaurant_name": "South Spice",
+                            "cuisine": "North Indian",
+                        },
+                    },
+                },
+                headers=headers,
+            )
+            exact_name_payload = json.loads(
+                exact_name_resp.json()["result"]["content"][0]["text"]
+            )
+            assert [
+                restaurant["id"]
+                for restaurant in exact_name_payload["restaurants"]
+            ] == ["R001"]
             assert r1["eta_available"] is False
