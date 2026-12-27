@@ -663,9 +663,34 @@ export default function Home() {
                             )}
                             {tool.name === "get_menu" && Array.isArray(tool.data.dishes) && (
                               <ul className="mt-3 space-y-2 text-sm">
-                                {(tool.data.dishes as { id: string; name: string; price: string; veg_type: string; allergens: string[] }[]).map((dish) => (
+                                {(tool.data.dishes as {
+                                  id: string;
+                                  name: string;
+                                  price: string;
+                                  veg_type: string;
+                                  jain_friendly: boolean;
+                                  allergens: string[];
+                                  allergen_metadata_complete: boolean;
+                                  profile_eligible: boolean;
+                                  profile_conflicts: string[];
+                                }[]).map((dish) => (
                                   <li className="flex justify-between gap-3 rounded-lg bg-white px-3 py-2" key={dish.id}>
-                                    <span>{dish.name} · {dish.veg_type}{dish.allergens.length ? ` · allergens: ${dish.allergens.join(", ")}` : ""}</span>
+                                    <div>
+                                      <p>
+                                        {dish.name} · {dish.veg_type} ·{" "}
+                                        {dish.jain_friendly ? "Jain-friendly" : "not Jain-friendly"}
+                                      </p>
+                                      <p className="text-ink/70">
+                                        Allergens: {dish.allergen_metadata_complete
+                                          ? (dish.allergens.length ? dish.allergens.join(", ") : "none listed")
+                                          : `${dish.allergens.join(", ") || "unknown"} (metadata incomplete)`}
+                                      </p>
+                                      {!dish.profile_eligible && (
+                                        <p className="text-red-700">
+                                          Not suitable for your saved profile: {dish.profile_conflicts.join(" ")}
+                                        </p>
+                                      )}
+                                    </div>
                                     <span className="shrink-0">INR {dish.price}</span>
                                   </li>
                                 ))}

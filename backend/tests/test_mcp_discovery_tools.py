@@ -807,6 +807,86 @@ class TestMenuEdgeCasesAndValidation:
         assert "8 of 25" in limited.message
         assert "omitted by the requested limit" in limited.message
 
+    def test_profiled_user_can_browse_official_menu_with_safety_labels(
+        self, test_db
+    ) -> None:
+        sf, _ = test_db
+        official_dir = Path(__file__).resolve().parents[2] / "data" / "official"
+        with (official_dir / "dishes.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as dishes_file:
+            official_dish_ids = {
+                row["id"]
+                for row in csv.DictReader(dishes_file)
+                if row["restaurant_id"] == "R008"
+            }
+        assert len(official_dish_ids) == 25
+
+        db = sf()
+        try:
+            _seed_official_dish_rows(db, official_dish_ids)
+            db._real.commit()
+        finally:
+            db.close()
+
+        menu = service.get_menu(
+            user_id=USER_VEG,
+            restaurant_id="R008",
+            catalogue_browse=True,
+            limit=25,
+            session_factory=sf,
+        )
+        by_id = {dish.id: dish for dish in menu.dishes}
+        vada_pav = by_id["D0183"]
+
+        assert menu.catalogue_browse is True
+        assert menu.total_catalogue == 25
+        assert menu.total_returned == 25
+        assert menu.total_eligible == 8
+        assert vada_pav.allergens == ["gluten", "peanut"]
+        assert vada_pav.allergen_metadata_complete is True
+        assert vada_pav.profile_eligible is False
+        assert any("peanut" in conflict for conflict in vada_pav.profile_conflicts)
+        safe_dish = next(dish for dish in menu.dishes if dish.profile_eligible)
+        evidence = menu.model_dump(mode="json")
+        verified_ids = agent_service._verified_dish_ids("get_menu", evidence)
+        assert safe_dish.id in verified_ids
+        assert "D0183" not in verified_ids
+        incomplete_evidence = menu.model_dump(mode="json")
+        incomplete_dish = next(
+            dish
+            for dish in incomplete_evidence["dishes"]
+            if dish["id"] == safe_dish.id
+        )
+        incomplete_dish["allergen_metadata_complete"] = False
+        assert safe_dish.id not in agent_service._verified_dish_ids(
+            "get_menu", incomplete_evidence
+        )
+
+        personalized = service.get_menu(
+            user_id=USER_VEG,
+            restaurant_id="R008",
+            session_factory=sf,
+        )
+        assert personalized.total_returned == 8
+        assert "D0183" not in {dish.id for dish in personalized.dishes}
+        assert personalized.catalogue_browse is False
+
+    @pytest.mark.parametrize(
+        ("utterance", "expected"),
+        [
+            ("Show me the complete menu", True),
+            ("Browse all dishes", True),
+            ("Show dishes without filters", True),
+            ("Show only 8 dishes", False),
+            ("Recommend some dishes", False),
+        ],
+    )
+    def test_catalogue_browse_request_detection(
+        self, utterance: str, expected: bool
+    ) -> None:
+        assert agent_service._requests_catalogue_browse(utterance) is expected
+
     def test_agent_menu_limit_defaults_to_25_and_preserves_smaller_requests(
         self,
     ) -> None:

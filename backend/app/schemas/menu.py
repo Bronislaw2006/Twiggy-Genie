@@ -53,7 +53,7 @@ class SearchRestaurantsResponse(BaseModel):
 
 
 class DishSummary(BaseModel):
-    """A single menu item that satisfies the user's diet and allergen rules."""
+    """A catalogue item with explicit profile eligibility evidence."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -64,6 +64,9 @@ class DishSummary(BaseModel):
     jain_friendly: bool
     spice_level: int
     allergens: list[str]
+    allergen_metadata_complete: bool = True
+    profile_eligible: bool = True
+    profile_conflicts: list[str] = Field(default_factory=list)
     price: Decimal
     prep_minutes: int
     rating: Decimal | None
@@ -82,8 +85,10 @@ class MenuResponse(BaseModel):
     excluded_allergens: list[str]
     applied_maximum_price: Decimal | None
     budget_source: str
+    catalogue_browse: bool = False
     dishes: list[DishSummary]
     total_returned: int
     total_eligible: int
+    total_catalogue: int
     message: str
 

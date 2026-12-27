@@ -418,6 +418,87 @@ class TestCartModelMetadata:
 # ---------------------------------------------------------------------------
 
 class TestCartService:
+    def test_catalogue_browse_does_not_bypass_cart_safety(self, cart_db) -> None:
+        engine, md, sf, _ = cart_db
+        official_dir = Path(__file__).resolve().parents[2] / "data" / "official"
+        with (official_dir / "restaurants.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as restaurants_file:
+            restaurants = {
+                row["id"]: row for row in csv.DictReader(restaurants_file)
+            }
+        with (official_dir / "dishes.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as dishes_file:
+            official_dishes = {
+                row["id"]: row
+                for row in csv.DictReader(dishes_file)
+                if row["id"] in {"D0183", "D0186"}
+            }
+        dish = official_dishes["D0183"]
+        safe_dish = official_dishes["D0186"]
+        restaurant = restaurants[dish["restaurant_id"]]
+        assert dish["allergens"] == "gluten;peanut"
+        assert safe_dish["restaurant_id"] == dish["restaurant_id"]
+        assert safe_dish["allergens"] == "gluten"
+
+        with engine.begin() as connection:
+            connection.execute(
+                md.tables["restaurants"].insert(),
+                {
+                    "id": restaurant["id"],
+                    "name": restaurant["name"],
+                    "city": restaurant["city"],
+                    "cuisine": restaurant["cuisine"],
+                    "description": restaurant["description"],
+                    "lat": Decimal(restaurant["lat"]),
+                    "lng": Decimal(restaurant["lng"]),
+                    "rating": Decimal(restaurant["rating"]),
+                    "open_hours": restaurant["open_hours"],
+                    "is_open": restaurant["is_open"].casefold() == "true",
+                    "price_band": int(restaurant["price_band"]),
+                },
+            )
+            for official_dish in (dish, safe_dish):
+                connection.execute(
+                    md.tables["dishes"].insert(),
+                    {
+                        "id": official_dish["id"],
+                        "restaurant_id": official_dish["restaurant_id"],
+                        "name": official_dish["name"],
+                        "veg_type": official_dish["veg_type"],
+                        "jain_friendly": (
+                            official_dish["jain_friendly"].casefold() == "true"
+                        ),
+                        "spice_level": int(official_dish["spice_level"]),
+                        "allergens": official_dish["allergens"].split(";"),
+                        "price": Decimal(official_dish["price"]),
+                        "prep_minutes": int(official_dish["prep_minutes"]),
+                        "rating": Decimal(official_dish["rating"]),
+                    },
+                )
+
+        with pytest.raises(
+            cart_service.AllergenViolationError,
+            match="peanut",
+        ):
+            cart_service.add_to_cart(
+                user_id=USER_VEG,
+                dish_id="D0183",
+                session_factory=sf,
+            )
+        assert cart_service.view_cart(
+            user_id=USER_VEG,
+            session_factory=sf,
+        ).is_empty
+
+        safe_cart = cart_service.add_to_cart(
+            user_id=USER_VEG,
+            dish_id="D0186",
+            session_factory=sf,
+        )
+        assert [item.dish_id for item in safe_cart.items] == ["D0186"]
+
     def test_missing_allergen_metadata_blocks_cart_mutation_and_preview(
         self, cart_db
     ) -> None:
@@ -1507,6 +1588,8 @@ class TestSpicyDishRanking:
             "rating": rating,
             "veg_type": "veg",
             "jain_friendly": True,
+            "allergen_metadata_complete": True,
+            "profile_eligible": True,
         }
 
     def test_ranks_spice_then_rating_then_price(self):

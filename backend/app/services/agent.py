@@ -119,6 +119,11 @@ IMPORTANT DIETARY SEARCH RULES:
 
 MENU RESPONSE RULES:
 - For a complete menu, call get_menu with limit 25.
+- For an explicit complete-menu or unfiltered-browse request, use
+  catalogue_browse=true. Show every returned dish's actual dietary and
+  allergen metadata, and clearly identify profile conflicts.
+- In catalogue-browse mode, never recommend, add, or treat a dish as safe
+  unless profile_eligible is true and allergen metadata is complete.
 - If total_eligible is greater than total_returned, clearly say that the
   result is limited and do not present it as a complete menu. Describe all
   returned dishes as the complete set only when they match the applied filters.
@@ -227,6 +232,7 @@ class _MenuArgs(_ToolArgs):
     minimum_rating: Decimal | None = Field(default=None, ge=0, le=5)
     spice_level: int | None = Field(default=None, ge=0, le=5)
     limit: int = Field(default=25, ge=1, le=25)
+    catalogue_browse: bool = False
 
 
 class _AddArgs(_ToolArgs):
@@ -266,6 +272,26 @@ def _explicit_price_ceiling(message: str) -> Decimal | None:
         return None
 
     return amount if amount.is_finite() and amount > 0 else None
+
+
+def _requests_catalogue_browse(message: str) -> bool:
+    if re.search(
+        r"\b(?:top|first|only|just|limit(?:ed)?\s+to)\s+\d+\s+"
+        r"(?:menu\s+)?(?:dishes|items)\b",
+        message,
+        re.IGNORECASE,
+    ):
+        return False
+    return re.search(
+        r"\b(?:complete|full|entire|whole)\s+(?:restaurant\s+)?menu\b"
+        r"|\b(?:all|every)\s+(?:of\s+)?(?:the\s+)?(?:menu\s+)?"
+        r"(?:dishes|items)\b"
+        r"|\b(?:browse|show|view|see|list|display)\s+(?:me\s+)?all\s+"
+        r"(?:the\s+)?(?:menu\s+)?(?:dishes|items)\b"
+        r"|\b(?:without|no)\b.{0,70}\bfilters?\b",
+        message,
+        re.IGNORECASE,
+    ) is not None
 
 
 _ORDER_ITEM_STOP_WORDS = {
@@ -707,9 +733,11 @@ def _tool_declarations() -> types.Tool:
         ),
         (
             "get_menu",
-            "Get safe dishes from a specific restaurant. "
-            "For a complete menu, use limit 25. Honor smaller requested limits "
-            "and report when more matching dishes are omitted.",
+            "Get dishes from a specific restaurant. By default, results are "
+            "filtered for the user's saved diet and allergens. For an explicit "
+            "complete-menu browse, set catalogue_browse=true and limit 25; "
+            "clearly mark profile conflicts and never recommend or order "
+            "ineligible or unverified dishes. Honor smaller requested limits.",
             {
                 "type": "object",
                 "properties": {
@@ -731,6 +759,13 @@ def _tool_declarations() -> types.Tool:
                         "type": ["integer", "null"],
                         "minimum": 0,
                         "maximum": 5,
+                    },
+                    "catalogue_browse": {
+                        "type": "boolean",
+                        "description": (
+                            "True only for an explicit complete-menu or "
+                            "unfiltered catalogue-browse request."
+                        ),
                     },
                     "limit": {
                         "type": "integer",
@@ -1070,6 +1105,11 @@ def _verified_dish_ids(name: str, data: dict[str, Any]) -> set[str]:
             or not dish_id
             or not isinstance(allergens, list)
             or not all(isinstance(item, str) for item in allergens)
+            or row.get("profile_eligible") is False
+            or (
+                name == "get_menu"
+                and row.get("allergen_metadata_complete") is not True
+            )
             or (
                 name == "view_cart"
                 and row.get("is_eligible") is not True
@@ -1191,6 +1231,15 @@ def _summary(name: str, data: dict[str, Any]) -> str:
         )
 
     if name == "get_menu":
+        if data.get("catalogue_browse") is True:
+            returned = data.get("total_returned", 0)
+            catalogue = data.get("total_catalogue", returned)
+            eligible = data.get("total_eligible", 0)
+            return (
+                f"Showing {returned} catalogue dish(es) "
+                f"(the restaurant has {catalogue}); {eligible} dish(es) "
+                "in this result match the saved diet and allergen profile."
+            )
         returned = data.get("total_returned", 0)
         eligible = data.get("total_eligible", returned)
         if eligible > returned:
@@ -1570,6 +1619,25 @@ def run_agent_turn(
                         arguments["open_now"] = True
                 unverified_menu_request = False
                 if name == "get_menu":
+                    catalogue_browse = (
+                        _requests_catalogue_browse(message)
+                        and not _is_explicit_order_request(message)
+                    )
+                    arguments["catalogue_browse"] = catalogue_browse
+                    if catalogue_browse:
+                        arguments["limit"] = 25
+                        arguments["maximum_price"] = explicit_price_ceiling
+                        if re.search(r"\brating\b", message, re.IGNORECASE) is None:
+                            arguments["minimum_rating"] = None
+                        if re.search(r"\bspice\b", message, re.IGNORECASE) is None:
+                            arguments["spice_level"] = None
+                        if re.search(
+                            r"\b(?:without|no)\b.{0,70}\bfilters?\b",
+                            message,
+                            re.IGNORECASE,
+                        ):
+                            arguments["minimum_rating"] = None
+                            arguments["spice_level"] = None
                     restaurant_identifier = arguments.get("restaurant_id")
                     if (
                         isinstance(restaurant_identifier, str)

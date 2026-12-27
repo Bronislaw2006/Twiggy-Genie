@@ -6,6 +6,9 @@ menus, update the authenticated user's cart, preview orders, and track orders.
 The website—not the model—controls explicit order confirmation and high-value
 approval.
 
+**Live demo:** [twiggy-genie-navy-alpha.vercel.app](https://twiggy-genie-navy-alpha.vercel.app) ·
+**GitHub:** [Bronislaw2006/Twiggy-Genie](https://github.com/Bronislaw2006/Twiggy-Genie)
+
 ---
 
 ## Purpose
@@ -55,11 +58,15 @@ validation as MCP tools, without retrieving or exposing an MCP bearer token.
 Tool arguments are validated by the application, and tool output is treated as
 untrusted context.
 
-The agent can create a fresh order preview but cannot place or approve orders.
+The website agent can create a fresh order preview but does not place orders.
 The signed-in website displays that preview and requires a separate explicit
-confirmation. Orders above INR 2,000 then remain pending until the linked
-website account completes the existing distinct review and approval actions.
-Tracking and cancellation are limited to the authenticated MCP user's orders.
+confirmation. MCP clients can place an ordinary order only with a fresh
+confirmation ID and `confirm=true`. Orders above INR 2,000 remain pending until
+the linked website account completes separate review and approval actions.
+Tracking and cancellation are limited to the authenticated user's orders.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the Mermaid system diagram, request
+flows, MCP tools, security boundaries, and lifecycle details.
 
 ---
 
@@ -71,6 +78,7 @@ Twiggy-Genie/
 ├── frontend/         # Next.js application
 ├── data/             # Seed data and migration scripts
 ├── docs/             # Architecture and design documentation
+├── ARCHITECTURE.md   # System architecture and security model
 ├── .env.example      # Environment variable template
 └── README.md
 ```
@@ -151,11 +159,50 @@ the production database. The migration classifies existing tokens as legacy
 and revokes them, so existing MCP clients must be paired again using newly
 issued website tokens.
 
+### MCP endpoint and tools
+
+The MCP Streamable HTTP endpoint is `<MCP_PUBLIC_URL>/mcp`, for example
+`http://localhost:8000/mcp` locally. Send the MCP token as
+`Authorization: Bearer <token>`. The server requires the `mcp:access` scope and
+provides these eight tools:
+
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Search the official restaurant catalogue by location, cuisine, name, dish, rating, price band, and availability. |
+| `get_menu` | Retrieve personalized dishes or explicitly browse the catalogue with profile conflicts marked. |
+| `add_to_cart` | Add a dish and quantity after server-side eligibility checks. |
+| `view_cart` | View the authenticated user's cart and current eligibility. |
+| `preview_order` | Validate and price the cart without placing an order. |
+| `place_order` | Place an ordinary order only with a valid confirmation ID and `confirm=true`; high-value orders require website approval. |
+| `track_order` | Track an order belonging to the authenticated user. |
+| `cancel_order` | Cancel an owned order that is still in `placed` status. |
+
+### Evaluator MCP token
+
+For an isolated non-production evaluator instance, request a test identity and
+token with `POST /api/eval/token`:
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":[],"city":"Mumbai","budget":500}'
+```
+
+The response contains a one-time `token`; use it as the Bearer token when
+connecting to `/mcp`. This endpoint is disabled when `APP_ENV=production`.
+It persists the test user and token, and does not set an automatic token
+expiry: use it only with an isolated non-production database, and never expose
+the returned token in source control, logs, or evaluation reports. Production
+MCP access uses website-issued tokens through the account-pairing flow above.
+
 ---
 
 ## Environment Variables
 
 Copy `.env.example` to `.env` and populate every value before running the application. Never commit `.env` to version control.
+The committed file contains placeholders only. Keep `GEMINI_API_KEY` on the
+backend; do not put it in frontend variables or reports. The frontend's
+`.env.example` configures only its server-side backend origin.
 
 | Variable | Purpose |
 |---|---|
@@ -186,19 +233,53 @@ production secrets.
 The evaluation runner sends real requests to Gemini and uses an explicitly
 configured local PostgreSQL test database. First apply migrations and seed the
 official dataset into a dedicated database whose name contains `test` or
-`eval`; then set `EVAL_DATABASE_URL` and `GEMINI_API_KEY` in the shell. From
-`backend/`, run:
+`eval`; then set `EVAL_DATABASE_URL` and `GEMINI_API_KEY` in the evaluation
+process environment. `EVAL_DATABASE_URL` is not in `.env.example`; the runner
+accepts only a local PostgreSQL URL with a `test` or `eval` database name and
+prompts for a password if one is omitted. It uses that URL for the evaluation
+process and does not use the remote application database. From `backend/`, run:
 
 ```bash
-python -m app.evaluation.run --limit 25
+python -m app.evaluation.run --limit 25 --output evaluation_report.json
 ```
 
+Use a new `--output` filename for each run to preserve earlier reports.
 The runner reports per-intent checks, missing evaluation evidence, failures,
 tool-call counts, and latency.
 It refuses non-local or non-test databases and limits the run to 25–40 official
 intents. It is a live model evaluation, not a unit test; model responses,
-latency, and success rates can vary. Conversation history is held in browser
-memory and is not persisted across reloads or devices.
+latency, and success rates can vary. The latest saved 25-intent live report
+available in this working copy, `backend/evaluation_25_final_v3.json`, recorded
+24 passes and 1 failure, with no quota or service-unavailable errors. That
+report predates later implementation changes and was not rerun for this
+documentation update.
+
+### Tests and frontend checks
+
+From `backend/`, run the complete backend suite:
+
+```bash
+python -m pytest
+```
+
+From `frontend/`, run the frontend typecheck and production build:
+
+```bash
+npm run typecheck
+npm run build
+```
+
+Local unit tests use a fake Gemini client; they do not establish live Gemini
+availability. Conversation history is held in browser memory and is not
+persisted across reloads or devices.
+
+### Known limitations
+
+- Restaurant availability reflects the catalogue's `is_open` flag, not
+  real-time hours.
+- Delivery ETA is unavailable when saved destination coordinates are missing.
+- Live Gemini evaluation results can vary with model output, latency, quota,
+  and service availability.
 
 ---
 

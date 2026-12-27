@@ -181,6 +181,41 @@ def _has_forbidden_allergen(
     )
 
 
+def _profile_conflicts(
+    *,
+    diet: str,
+    forbidden_allergens: set[str],
+    veg_type: str,
+    jain_friendly: bool,
+    dish_allergens: Any,
+) -> list[str]:
+    conflicts: list[str] = []
+    if diet == "jain":
+        if veg_type != "veg" or not jain_friendly:
+            conflicts.append("Does not satisfy the saved Jain diet preference.")
+    elif veg_type not in _DIET_ALLOWED_VEG_TYPES[diet]:
+        conflicts.append(
+            f"Dish type '{veg_type}' does not satisfy the saved "
+            f"'{diet}' diet preference."
+        )
+
+    if not _allergen_metadata_is_complete(dish_allergens):
+        conflicts.append("Allergen metadata is incomplete; safety is unverified.")
+    else:
+        matched = sorted(
+            {
+                item.strip().lower()
+                for item in dish_allergens
+                if item.strip().lower() in forbidden_allergens
+            }
+        )
+        if matched:
+            conflicts.append(
+                f"Contains saved excluded allergen(s): {', '.join(matched)}."
+            )
+    return conflicts
+
+
 def _get_user_profile(db: Session, user_id: str) -> tuple[str, list[str], str | None, int | None]:
     row = db.execute(
         select(User.diet, User.allergens, User.city, User.default_budget).where(
@@ -462,9 +497,10 @@ def get_menu(
     minimum_rating: Decimal | str | int | None = None,
     spice_level: int | None = None,
     limit: int = DEFAULT_MENU_LIMIT,
+    catalogue_browse: bool = False,
     session_factory: Callable[[], Session] = _SessionLocal,
 ) -> MenuResponse:
-    """Return menu items for ``restaurant_id`` filtered strictly for the user."""
+    """Return personalized menu items or an explicitly labeled catalogue."""
     if not isinstance(restaurant_id, str) or not restaurant_id.strip():
         raise ValidationInputError("restaurant_id must be a non-empty string.")
     cleaned_rid = restaurant_id.strip()
@@ -493,9 +529,13 @@ def get_menu(
             min_value=0,
             max_value=5,
         )
+    if not isinstance(catalogue_browse, bool):
+        raise ValidationInputError("catalogue_browse must be a boolean.")
 
     with _read_only_session(session_factory) as db:
         diet, excluded_allergens, _, default_budget = _get_user_profile(db, user_id)
+        if diet not in _DIET_ALLOWED_VEG_TYPES:
+            raise ValidationInputError(f"Unsupported diet profile: {diet!r}.")
         forbidden_set = set(excluded_allergens)
 
         rest_row = db.execute(
@@ -515,12 +555,22 @@ def get_menu(
         if explicit_max_price is not None:
             applied_max_price = explicit_max_price
             budget_source = "request"
-        elif default_budget is not None and default_budget > 0:
+        elif (
+            not catalogue_browse
+            and default_budget is not None
+            and default_budget > 0
+        ):
             applied_max_price = Decimal(default_budget)
             budget_source = "user_default_budget"
         else:
             applied_max_price = None
             budget_source = "none"
+
+        total_catalogue = db.execute(
+            select(func.count())
+            .select_from(Dish)
+            .where(Dish.restaurant_id == cleaned_rid)
+        ).scalar_one()
 
         dish_stmt = select(
             Dish.id,
@@ -533,11 +583,14 @@ def get_menu(
             Dish.price,
             Dish.prep_minutes,
             Dish.rating,
-        ).where(
-            Dish.restaurant_id == cleaned_rid,
-            _diet_clause(diet),
-        )
-        dish_stmt = _apply_allergen_sql_filter(db, dish_stmt, excluded_allergens)
+        ).where(Dish.restaurant_id == cleaned_rid)
+        if not catalogue_browse:
+            dish_stmt = dish_stmt.where(_diet_clause(diet))
+            dish_stmt = _apply_allergen_sql_filter(
+                db,
+                dish_stmt,
+                excluded_allergens,
+            )
 
         if applied_max_price is not None:
             dish_stmt = dish_stmt.where(Dish.price <= applied_max_price)
@@ -556,11 +609,26 @@ def get_menu(
         dishes: list[DishSummary] = []
         total_eligible = 0
         for row in raw_dishes:
-            if _has_forbidden_allergen(row["allergens"], forbidden_set):
+            raw_allergens = row["allergens"]
+            conflicts = _profile_conflicts(
+                diet=diet,
+                forbidden_allergens=forbidden_set,
+                veg_type=row["veg_type"],
+                jain_friendly=bool(row["jain_friendly"]),
+                dish_allergens=raw_allergens,
+            )
+            profile_eligible = not conflicts
+            if profile_eligible:
+                total_eligible += 1
+            elif not catalogue_browse:
                 continue
-            total_eligible += 1
             if len(dishes) >= validated_limit:
                 continue
+            allergens = (
+                [item for item in raw_allergens if isinstance(item, str)]
+                if isinstance(raw_allergens, list)
+                else []
+            )
             dishes.append(
                 DishSummary(
                     id=row["id"],
@@ -569,7 +637,12 @@ def get_menu(
                     veg_type=row["veg_type"],
                     jain_friendly=bool(row["jain_friendly"]),
                     spice_level=row["spice_level"],
-                    allergens=list(row["allergens"] or []),
+                    allergens=allergens,
+                    allergen_metadata_complete=_allergen_metadata_is_complete(
+                        raw_allergens
+                    ),
+                    profile_eligible=profile_eligible,
+                    profile_conflicts=conflicts,
                     price=row["price"],
                     prep_minutes=row["prep_minutes"],
                     rating=row["rating"],
@@ -579,7 +652,16 @@ def get_menu(
     is_open = bool(rest_row["is_open"])
     open_status, accepts_orders = _open_status_fields(is_open)
 
-    if not dishes:
+    if catalogue_browse:
+        message = (
+            f"Showing {len(dishes)} catalogue dish(es) from a menu of "
+            f"{total_catalogue}. {total_eligible} dish(es) in this result "
+            "match your saved diet and allergen preferences; incompatible "
+            "or unverified dishes are marked."
+        )
+        if len(dishes) < total_catalogue:
+            message += " Some catalogue dishes were omitted by the requested filters or limit."
+    elif not dishes:
         message = (
             "No dishes match your dietary, allergen, and filter constraints "
             "at this restaurant."
@@ -591,8 +673,8 @@ def get_menu(
         )
     else:
         message = (
-            f"Returned all {total_eligible} qualifying dish(es) "
-            "matching the filters."
+            f"Returned all {total_eligible} dish(es) matching the applied "
+            f"filters; the catalogue contains {total_catalogue} dish(es)."
         )
     if dishes and not is_open:
         message += " This restaurant is currently marked closed and does not accept orders."
@@ -608,9 +690,11 @@ def get_menu(
         excluded_allergens=excluded_allergens,
         applied_maximum_price=applied_max_price,
         budget_source=budget_source,
+        catalogue_browse=catalogue_browse,
         dishes=dishes,
         total_returned=len(dishes),
         total_eligible=total_eligible,
+        total_catalogue=total_catalogue,
         message=message,
     )
 

@@ -166,7 +166,9 @@ def register_mcp_tools(
             Field(
                 description=(
                     "Optional maximum dish price in INR (> 0, exact decimal). "
-                    "Defaults to the authenticated user's default_budget when omitted."
+                    "Defaults to the authenticated user's default_budget in "
+                    "personalized mode; catalogue browsing does not apply that "
+                    "saved budget unless explicitly provided."
                 )
             ),
         ] = None,
@@ -185,6 +187,16 @@ def register_mcp_tools(
                 description="Optional exact spice level from 0 (mild/none) to 5 (hot)."
             ),
         ] = None,
+        catalogue_browse: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Return catalogue dishes regardless of saved diet/allergen "
+                    "preferences, with profile eligibility clearly marked. "
+                    "Does not authorize recommendations or ordering."
+                )
+            ),
+        ] = False,
         limit: Annotated[
             int,
             Field(
@@ -196,7 +208,7 @@ def register_mcp_tools(
             ),
         ] = service.DEFAULT_MENU_LIMIT,
     ) -> dict[str, Any]:
-        """Return menu items for a restaurant filtered strictly for the user."""
+        """Return personalized menu items or an explicitly labeled catalogue."""
         user_id = get_authenticated_user_id()
         try:
             result = await anyio.to_thread.run_sync(
@@ -206,6 +218,7 @@ def register_mcp_tools(
                     maximum_price=maximum_price,
                     minimum_rating=minimum_rating,
                     spice_level=spice_level,
+                    catalogue_browse=catalogue_browse,
                     limit=limit,
                     session_factory=session_factory,
                 )
